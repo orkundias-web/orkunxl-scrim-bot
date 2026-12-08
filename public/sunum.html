@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAT Organization · Scrim &amp; Turnuva Sistemi</title>
+  <link rel="icon" type="image/png" href="/assets/bot-avatar-red.png" />
+  <style>
+    :root {
+      --bg: #08090d;
+      --surface: #11131a;
+      --surface-2: #181b25;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --red: #e11d48;
+      --red-soft: rgba(225, 29, 72, 0.16);
+      --red-glow: rgba(225, 29, 72, 0.32);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --green-glow: rgba(16, 185, 129, 0.25);
+      --purple: #8b5cf6;
+      --purple-soft: rgba(139, 92, 246, 0.15);
+      --teal: #14b8a6;
+      --teal-soft: rgba(20, 184, 166, 0.15);
+      --amber: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --radius: 18px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 15% 15%, rgba(225, 29, 72, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.1) 0%, transparent 42%),
+        linear-gradient(180deg, #0b0d13 0%, var(--bg) 100%);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Subtle esports background grid */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Top Header */
+    .topbar {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px;
+      background: rgba(17, 19, 26, 0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .topbar-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      object-fit: cover;
+      border: 1px solid rgba(225, 29, 72, 0.5);
+      box-shadow: 0 0 14px var(--red-glow);
+      flex-shrink: 0;
+    }
+
+    .topbar-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-title span {
+      color: var(--red);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .slide-counter {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      user-select: none;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #202432;
+      border-color: rgba(255, 255, 255, 0.25);
+      transform: translateY(-1px);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--red), #be123c);
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 4px 16px var(--red-glow);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #f43f5e, var(--red));
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    /* Main Stage */
+    .stage-wrap {
+      position: relative;
+      z-index: 5;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 24px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .deck {
+      width: 100%;
+      max-width: 1180px;
+      height: 100%;
+      max-height: 670px;
+      position: relative;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      background: rgba(17, 19, 26, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      padding: 34px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(28px) scale(0.985);
+      transition: opacity 0.28s ease, transform 0.28s ease, visibility 0.28s ease;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0) scale(1);
+    }
+
+    .slide.prev {
+      transform: translateX(-28px) scale(0.985);
+    }
+
+    /* Slide Header */
+    .slide-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-shrink: 0;
+    }
+
+    .slide-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--red);
+      margin-bottom: 6px;
+    }
+
+    .slide-title {
+      font-size: clamp(24px, 2.8vw, 34px);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.4px;
+    }
+
+    .slide-sub {
+      font-size: 14px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* Slide 1: Cover */
+    .cover-slide {
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      background:
+        radial-gradient(circle at 50% 25%, rgba(225, 29, 72, 0.18) 0%, transparent 55%),
+        radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.1) 0%, transparent 45%),
+        rgba(17, 19, 26, 0.92);
+    }
+
+    .cover-logo-wrap {
+      position: relative;
+      display: inline-flex;
+      padding: 6px;
+      border-radius: 30px;
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.65), rgba(16, 185, 129, 0.35));
+      box-shadow: 0 0 45px var(--red-glow);
+      margin-bottom: 22px;
+    }
+
+    .cover-logo {
+      width: 112px;
+      height: 112px;
+      border-radius: 24px;
+      object-fit: cover;
+      display: block;
+      background: var(--bg);
+    }
+
+    .cover-title {
+      font-size: clamp(28px, 3.8vw, 46px);
+      font-weight: 900;
+      letter-spacing: -0.8px;
+      line-height: 1.12;
+      max-width: 820px;
+      margin-bottom: 14px;
+    }
+
+    .cover-title .accent {
+      color: var(--red);
+    }
+
+    .cover-subtitle {
+      font-size: clamp(15px, 1.5vw, 19px);
+      color: #cbd5e1;
+      font-weight: 500;
+      max-width: 720px;
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+
+    .cover-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      border: 1px solid rgba(16, 185, 129, 0.38);
+      color: #6ee7b7;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.14);
+      margin-bottom: 26px;
+    }
+
+    .cover-mini-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .mini-chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    /* Slide 2: 4 Core Parts */
+    .grid-2x2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      flex: 1;
+      align-content: center;
+    }
+
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-2px);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .icon-box {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+      display: grid;
+      place-items: center;
+      font-size: 23px;
+      flex-shrink: 0;
+      background: var(--red-soft);
+      border: 1px solid rgba(225, 29, 72, 0.28);
+    }
+
+    .icon-box.green {
+      background: var(--green-soft);
+      border-color: rgba(16, 185, 129, 0.3);
+    }
+
+    .icon-box.purple {
+      background: var(--purple-soft);
+      border-color: rgba(139, 92, 246, 0.3);
+    }
+
+    .icon-box.teal {
+      background: var(--teal-soft);
+      border-color: rgba(20, 184, 166, 0.3);
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .card-tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .card-desc {
+      font-size: 15px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+
+    code.cmd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    /* Slide 3: Scoring Grid */
+    .points-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      flex: 1;
+      align-content: center;
+    }
+
+    .pt-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .pt-card.rank-1 {
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.22), rgba(24, 27, 37, 0.95));
+      border-color: rgba(225, 29, 72, 0.48);
+      box-shadow: 0 8px 24px rgba(225, 29, 72, 0.14);
+    }
+
+    .pt-card.rank-2 {
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .pt-card.rank-3 {
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    .pt-card.rank-zero {
+      opacity: 0.72;
+    }
+
+    .pt-rank {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pt-val {
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--green);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .pt-card.rank-1 .pt-val {
+      color: #fda4af;
+    }
+
+    .pt-card.rank-zero .pt-val {
+      color: var(--muted);
+    }
+
+    .highlight-banner {
+      margin-top: 16px;
+      padding: 15px 20px;
+      border-radius: 16px;
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.14), rgba(225, 29, 72, 0.12));
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .highlight-banner strong {
+      color: #6ee7b7;
+    }
+
+    /* Slide 4: Sheets Preview */
+    .sheets-shell {
+      background: #0d1017;
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .sheets-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: #141923;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 700;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .sheets-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #6ee7b7;
+    }
+
+    .sheets-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .dot-swatch {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    table.sheets-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      text-align: center;
+      min-width: 720px;
+    }
+
+    .sheets-table th,
+    .sheets-table td {
+      padding: 11px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-right: 1px solid rgba(255, 255, 255, 0.05);
+      white-space: nowrap;
+    }
+
+    .sheets-table th {
+      background: #181d29;
+      color: #cbd5e1;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+    }
+
+    .sheets-table td.team-col,
+    .sheets-table th.team-col {
+      text-align: left;
+      padding-left: 16px;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .sheets-table td.input-cell {
+      background: rgba(255, 255, 255, 0.03);
+      color: #f8fafc;
+      font-weight: 700;
+    }
+
+    .sheets-table th.auto-head {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+
+    .sheets-table td.auto-cell {
+      background: rgba(16, 185, 129, 0.11);
+      color: #a7f3d0;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sheets-table td.total-cell {
+      background: rgba(16, 185, 129, 0.22);
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .menu-strip {
+      margin-top: 16px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .menu-strip-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .menu-actions {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .menu-pill {
+      background: #0f1219;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .menu-pill small {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+    }
+
+    /* Slide 5: Discord Commands */
+    .cmd-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      flex: 1;
+      align-content: center;
+    }
+
+    .cmd-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-left: 4px solid var(--red);
+    }
+
+    .cmd-card.purple { border-left-color: var(--purple); }
+    .cmd-card.teal { border-left-color: var(--teal); }
+    .cmd-card.green { border-left-color: var(--green); }
+    .cmd-card.muted { border-left-color: #64748b; grid-column: 1 / -1; }
+
+    .cmd-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cmd-desc {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .logo-banner {
+      margin-top: 14px;
+      background: linear-gradient(90deg, rgba(225, 29, 72, 0.16), rgba(139, 92, 246, 0.14));
+      border: 1px solid rgba(225, 29, 72, 0.34);
+      border-radius: 15px;
+      padding: 13px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    /* Slide 6: Security & Music */
+    .cols-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .feature-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .feature-card.shield {
+      border-color: rgba(225, 29, 72, 0.34);
+      background: linear-gradient(180deg, rgba(225, 29, 72, 0.08) 0%, var(--surface-2) 45%);
+    }
+
+    .feature-card.lock {
+      border-color: rgba(16, 185, 129, 0.34);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.08) 0%, var(--surface-2) 45%);
+    }
+
+    .feature-card.music {
+      border-color: rgba(139, 92, 246, 0.34);
+      background: linear-gradient(180deg, rgba(139, 92, 246, 0.08) 0%, var(--surface-2) 45%);
+    }
+
+    .feature-emoji {
+      font-size: 32px;
+      line-height: 1;
+    }
+
+    .feature-title {
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14.5px;
+      color: #cbd5e1;
+      line-height: 1.5;
+    }
+
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .feature-list li::before {
+      content: "•";
+      color: var(--red);
+      font-weight: 900;
+    }
+
+    .feature-card.lock .feature-list li::before { color: var(--green); }
+    .feature-card.music .feature-list li::before { color: var(--purple); }
+
+    /* Slide 7: 3 Steps & Links */
+    .steps-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .step-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .step-num {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--red), #9f1239);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 900;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 16px var(--red-glow);
+    }
+
+    .step-text {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.35;
+    }
+
+    .links-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .link-card {
+      text-decoration: none;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .link-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--red);
+      box-shadow: 0 14px 32px rgba(225, 29, 72, 0.18);
+    }
+
+    .link-card.obs:hover {
+      border-color: var(--teal);
+      box-shadow: 0 14px 32px rgba(20, 184, 166, 0.18);
+    }
+
+    .link-card.sheets:hover {
+      border-color: var(--green);
+      box-shadow: 0 14px 32px rgba(16, 185, 129, 0.18);
+    }
+
+    .link-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .link-sub {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .link-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .link-card.panel .link-cta { background: var(--red-soft); color: #fda4af; }
+    .link-card.obs .link-cta { background: var(--teal-soft); color: #5eead4; }
+    .link-card.sheets .link-cta { background: var(--green-soft); color: #6ee7b7; }
+
+    /* Bottom Navigation */
+    .bottombar {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 24px 16px;
+      gap: 16px;
+      flex-shrink: 0;
+      max-width: 1228px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .dots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      border: none;
+      background: rgba(255, 255, 255, 0.2);
+      cursor: pointer;
+      transition: width 0.2s ease, background 0.2s ease;
+      padding: 0;
+    }
+
+    .dot:hover {
+      background: rgba(255, 255, 255, 0.45);
+    }
+
+    .dot.active {
+      width: 28px;
+      background: var(--red);
+      box-shadow: 0 0 12px var(--red-glow);
+    }
+
+    /* Mobile / Small Screen Adjustments */
+    @media (max-width: 880px) {
+      .slide {
+        padding: 22px 20px;
+        border-radius: 18px;
+      }
+
+      .stage-wrap {
+        padding: 10px 12px;
+      }
+
+      .grid-2x2,
+      .cols-3,
+      .steps-row,
+      .links-row,
+      .menu-actions,
+      .cmd-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .points-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .topbar {
+        padding: 10px 14px;
+      }
+
+      .bottombar {
+        padding: 10px 14px 14px;
+      }
+
+      .btn-label-hide-sm {
+        display: none;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .points-grid {
+        grid-template-columns: 1fr;
+      }
+      .cover-logo {
+        width: 88px;
+        height: 88px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <img class="topbar-logo" src="/assets/bot-avatar-red.png" alt="SAT Logo" />
+      <div class="topbar-title"><span>SAT</span> Organization · Scrim &amp; Turnuva Sunumu</div>
+    </div>
+    <div class="topbar-actions">
+      <div class="slide-counter" id="slideCounter" aria-live="polite">1 / 7</div>
+      <button class="btn" id="fullscreenBtn" type="button" title="Tam Ekran">
+        ⛶ <span class="btn-label-hide-sm">Tam Ekran</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <div class="deck" id="deck">
+
+      <!-- SLAYT 1: KAPAK -->
+      <section class="slide cover-slide active" data-slide="1">
+        <div>
+          <div class="cover-logo-wrap">
+            <img class="cover-logo" src="/assets/bot-avatar-red.png" alt="SAT Organization Logosu" />
+          </div>
+          <h1 class="cover-title">
+            <span class="accent">SAT Organization</span> · Scrim &amp; Turnuva Sistemi
+          </h1>
+          <p class="cover-subtitle">
+            Tek merkezden Discord + Web Panel + Google Sheets + OBS Canlı Yayın
+          </p>
+          <div class="cover-pill">
+            ⚡ Hızlı · Sıfır Maliyet · Tam Otomatik
+          </div>
+          <div class="cover-mini-row">
+            <span class="mini-chip">🤖 Discord Botu</span>
+            <span class="mini-chip">🌐 Web Reji Paneli</span>
+            <span class="mini-chip">📊 Google Sheets</span>
+            <span class="mini-chip">📺 OBS Canlı Yayın</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLAYT 2: SİSTEM NE İŞE YARAR? -->
+      <section class="slide" data-slide="2">
+        <div class="slide-head">
+          <div>
+            <div class="slide-kicker">Genel Bakış · 4 Temel Parça</div>
+            <h2 class="slide-title">Sistem Ne İşe Yarar?</h2>
+            <p class="slide-sub">Tüm maç yönetimi birbirine bağlı 4 sade araçla tek yerden yürür.</p>
+          </div>
+        </div>
+
+        <div class="grid-2x2">
+          <article class="card">
+            <div class="card-top">
+              <div class="icon-box">🤖</div>
+              <div>
+                <div class="card-title">Discord Botu</div>
+                <span class="card-tag">Sat Organizasyon</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              <code class="cmd">!!livescore</code>, <code class="cmd">!!result</code>, <code class="cmd">!!slot</code>, <code class="cmd">!!oda</code> komutlarıyla görsel tablolar üretir ve sunucuyu reklamlara karşı korur.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <div class="icon-box green">🌐</div>
+              <div>
+                <div class="card-title">Web Reji Paneli</div>
+                <span class="card-tag">Tarayıcıdan Hızlı Yönetim</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Tarayıcıdan tek tıkla skor gir, hazır puan tablosunu görsel olarak indir veya anında Discord'a at.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <div class="icon-box purple">📊</div>
+              <div>
+                <div class="card-title">Google Sheets</div>
+                <span class="card-tag">Ekipçe Kolay Tablo</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Yan yana sade maç sütunlarına Sıra ve Kill yaz, tüm toplam puanlar ve sıralama otomatik hesaplansın.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <div class="icon-box teal">📺</div>
+              <div>
+                <div class="card-title">OBS Canlı Yayın</div>
+                <span class="card-tag">Yayın Ekranı</span>
+              </div>
+            </div>
+            <p class="card-desc">
+              Şifresiz canlı skor ekranı — skor girildiğinde yayındaki tablo kendiliğinden güncellenir.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- SLAYT 3: PUANLAMA KURALLARI -->
+      <section class="slide" data-slide="3">
+        <div class="slide-head">
+          <div>
+            <div class="slide-kicker">Turnuva Matematiği</div>
+            <h2 class="slide-title">Puanlama Kuralları</h2>
+            <p class="slide-sub">Her maçta sıralama puanı + kill puanı otomatik toplanır.</p>
+          </div>
+        </div>
+
+        <div class="points-grid">
+          <div class="pt-card rank-1">
+            <span class="pt-rank">🏆 1. Sıra</span>
+            <span class="pt-val">15 Puan</span>
+          </div>
+          <div class="pt-card rank-2">
+            <span class="pt-rank">🥈 2. Sıra</span>
+            <span class="pt-val">12 Puan</span>
+          </div>
+          <div class="pt-card rank-3">
+            <span class="pt-rank">🥉 3. Sıra</span>
+            <span class="pt-val">10 Puan</span>
+          </div>
+          <div class="pt-card">
+            <span class="pt-rank">4. Sıra</span>
+            <span class="pt-val">8 Puan</span>
+          </div>
+          <div class="pt-card">
+            <span class="pt-rank">5. Sıra</span>
+            <span class="pt-val">6 Puan</span>
+          </div>
+          <div class="pt-card">
+            <span class="pt-rank">6. Sıra</span>
+            <span class="pt-val">4 Puan</span>
+          </div>
+          <div class="pt-card">
+            <span class="pt-rank">7. Sıra</span>
+            <span class="pt-val">2 Puan</span>
+          </div>
+          <div class="pt-card">
+            <span class="pt-rank">8. – 12. Sıra</span>
+            <span class="pt-val">1 Puan</span>
+          </div>
+          <div class="pt-card rank-zero">
+            <span class="pt-rank">13.+ Sıra</span>
+            <span class="pt-val">0 Puan</span>
+          </div>
+        </div>
+
+        <div class="highlight-banner">
+          <span><strong>🎯 1 Kill = 1 Puan</strong></span>
+          <span>·</span>
+          <span><strong>25 Takıma Kadar</strong></span>
+          <span>·</span>
+          <span><strong>1–20 Dinamik Maç</strong></span>
+          <span>·</span>
+          <span>Eşitlikte: <em>Toplam Puan → Birincilik (WWCD) → Kill</em></span>
+        </div>
+      </section>
+
+      <!-- SLAYT 4: GOOGLE SHEETS İLE ÇOK BASİT KULLANIM -->
+      <section class="slide" data-slide="4">
+        <div class="slide-head">
+          <div>
+            <div class="slide-kicker">Sadece Sıra + Kill Yaz</div>
+            <h2 class="slide-title">Google Sheets ile Çok Basit Kullanım</h2>
+            <p class="slide-sub">Beyaz hücrelere Sıra ve Kill gir; yeşil sütunlar otomatik hesaplanır.</p>
+          </div>
+        </div>
+
+        <div class="sheets-shell">
+          <div class="sheets-bar">
+            <div class="sheets-tab">📊 GENEL SIRALAMA</div>
+            <div class="sheets-legend">
+              <span><i class="dot-swatch" style="background: rgba(255,255,255,0.22)"></i>Elle Girilen (Sıra &amp; Kill)</span>
+              <span><i class="dot-swatch" style="background: #10b981"></i>Otomatik Hesaplanan Yeşil Sütunlar</span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="sheets-table">
+              <thead>
+                <tr>
+                  <th class="team-col">TAKIM ADI</th>
+                  <th>1.M Sıra</th>
+                  <th>1.M Kill</th>
+                  <th>2.M Sıra</th>
+                  <th>2.M Kill</th>
+                  <th>...</th>
+                  <th class="auto-head">WWCD</th>
+                  <th class="auto-head">KİLL P.</th>
+                  <th class="auto-head">SIRA P.</th>
+                  <th class="auto-head">TOPLAM</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="team-col">ALPHA TEAM</td>
+                  <td class="input-cell">2</td>
+                  <td class="input-cell">6</td>
+                  <td class="input-cell">1</td>
+                  <td class="input-cell">7</td>
+                  <td class="input-cell">…</td>
+                  <td class="auto-cell">1</td>
+                  <td class="auto-cell">13</td>
+                  <td class="auto-cell">27</td>
+                  <td class="total-cell">40</td>
+                </tr>
+                <tr>
+                  <td class="team-col">SAT ESPORTS</td>
+                  <td class="input-cell">1</td>
+                  <td class="input-cell">8</td>
+                  <td class="input-cell">3</td>
+                  <td class="input-cell">5</td>
+                  <td class="input-cell">…</td>
+                  <td class="auto-cell">1</td>
+                  <td class="auto-cell">13</td>
+                  <td class="auto-cell">25</td>
+                  <td class="total-cell">38</td>
+                </tr>
+                <tr>
+                  <td class="team-col">NOVA SQUAD</td>
+                  <td class="input-cell">5</td>
+                  <td class="input-cell">3</td>
+                  <td class="input-cell">4</td>
+                  <td class="input-cell">4</td>
+                  <td class="input-cell">…</td>
+                  <td class="auto-cell">0</td>
+                  <td class="auto-cell">7</td>
+                  <td class="auto-cell">14</td>
+                  <td class="total-cell">21</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="menu-strip">
+          <div class="menu-strip-title">🦅 Üst Menüdeki <code class="cmd">SAT Reji</code> Butonları</div>
+          <div class="menu-actions">
+            <div class="menu-pill">
+              <span>➕ +1 Maç Ekle</span>
+              <small>8, 10 veya 20 maça kadar genişlet</small>
+            </div>
+            <div class="menu-pill">
+              <span>🚀 Web Siteye &amp; OBS'e Gönder</span>
+              <small>Canlı yayın tablosunu anında yenile</small>
+            </div>
+            <div class="menu-pill">
+              <span>📢 Discord Yayınla</span>
+              <small>Hazır puan tablosunu kanala gönder</small>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLAYT 5: DISCORD KOMUTLARI & HAZIR LOGOLAR -->
+      <section class="slide" data-slide="5">
+        <div class="slide-head">
+          <div>
+            <div class="slide-kicker">Hızlı Komut Rehberi</div>
+            <h2 class="slide-title">Discord Komutları (<code class="cmd">!!</code>) &amp; Hazır Logolar</h2>
+            <p class="slide-sub">Tüm görsel tablolar ve oda dağıtımı saniyeler içinde hazır.</p>
+          </div>
+        </div>
+
+        <div class="cmd-grid">
+          <div class="cmd-card purple">
+            <div class="cmd-head">
+              <code class="cmd">!!livescore</code> / <code class="cmd">!!livescore2</code>
+            </div>
+            <div class="cmd-desc">Mor / Turkuaz canlı puan tablosu (yan çubuksuz tek net görsel)</div>
+          </div>
+
+          <div class="cmd-card">
+            <div class="cmd-head">
+              <code class="cmd">!!result</code> / <code class="cmd">!!result2</code>
+            </div>
+            <div class="cmd-desc">Kırmızı final sonucu + İlk 3 takım sıralaması</div>
+          </div>
+
+          <div class="cmd-card teal">
+            <div class="cmd-head">
+              <code class="cmd">!!slot</code> / <code class="cmd">!!slot2</code>
+            </div>
+            <div class="cmd-desc">Katılan takımların hazır slot listesi görseli</div>
+          </div>
+
+          <div class="cmd-card green">
+            <div class="cmd-head">
+              <code class="cmd">!!oda &lt;maç&gt; &lt;id&gt;</code> &amp; <code class="cmd">!!odaşifre &lt;şifre&gt;</code>
+            </div>
+            <div class="cmd-desc">Maç odası ID ve şifresini takımlara düzenli dağıtır</div>
+          </div>
+
+          <div class="cmd-card muted">
+            <div class="cmd-head">
+              <code class="cmd">!!pass</code>
+              <code class="cmd">!!temizle</code>
+              <code class="cmd">!!sheets</code>
+              <code class="cmd">!!yardım</code>
+            </div>
+            <div class="cmd-desc">Hızlı geçiş, kanal temizliği, tablo bağlantısı ve tüm komut listesi</div>
+          </div>
+        </div>
+
+        <div class="logo-banner">
+          <span>🎨 <strong>228 takım logosu</strong> sistemde hazır!</span>
+          <span style="color: #cbd5e1; font-weight: 500;">Yeni logo için <code class="cmd">#・logo-yükleme</code> kanalına resim atmanız yeterli — otomatik eklenir.</span>
+        </div>
+      </section>
+
+      <!-- SLAYT 6: GÜVENLİK, KORUMA & MÜZİK -->
+      <section class="slide" data-slide="6">
+        <div class="slide-head">
+          <div>
+            <div class="slide-kicker">Koruma &amp; Sunucu Konforu</div>
+            <h2 class="slide-title">Güvenlik, Koruma &amp; Müzik</h2>
+            <p class="slide-sub">Yetkili erişimi kontrollü, Discord sohbeti temiz, ses odaları keyifli.</p>
+          </div>
+        </div>
+
+        <div class="cols-3">
+          <article class="feature-card lock">
+            <div class="feature-emoji">🔐</div>
+            <h3 class="feature-title">Güvenli Giriş</h3>
+            <ul class="feature-list">
+              <li>Web Reji Paneli şifreli (<code class="cmd">orkunxl</code>), sadece yetkililer skor değiştirebilir.</li>
+              <li>OBS canlı yayın ekranı şifresizdir; yayına doğrudan eklenir.</li>
+            </ul>
+          </article>
+
+          <article class="feature-card shield">
+            <div class="feature-emoji">🛡️</div>
+            <h3 class="feature-title">Anti-Scam Kalkanı</h3>
+            <ul class="feature-list">
+              <li>4 görselli sahte kripto / MrBeast reklamlarını saniyede siler ve susturur.</li>
+              <li>İzinsiz Discord davetlerini ve çoklu kanal spamını anında durdurur.</li>
+              <li>Tüm engellemeleri <code class="cmd">#丨log-denetim</code> kanalına kaydeder.</li>
+            </ul>
+          </article>
+
+          <article class="feature-card music">
+            <div class="feature-emoji">🎵</div>
+            <h3 class="feature-title">Müzik (FlaviBot)</h3>
+            <ul class="feature-list">
+              <li><code class="cmd">#┃𝐌𝐮𝐳𝐢𝐤-𝐊𝐨𝐦𝐮𝐭</code> kanalında <code class="cmd">/play</code> yazarak kolayca şarkı açılır.</li>
+              <li>Kilitli ses odalarında bile kesintisiz ve sorunsuz müzik çalar.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- SLAYT 7: 3 ADIMDA NASIL BAŞLANIR? & CANLI BAĞLANTILAR -->
+      <section class="slide" data-slide="7">
+        <div class="slide-head">
+          <div>
+            <div class="slide-kicker">Hemen Başla</div>
+            <h2 class="slide-title">3 Adımda Nasıl Başlanır? &amp; Canlı Bağlantılar</h2>
+            <p class="slide-sub">Kurulum yok, ekstra program yok — sadece tıkla ve kullan.</p>
+          </div>
+        </div>
+
+        <div class="steps-row">
+          <div class="step-box">
+            <div class="step-num">1</div>
+            <div class="step-text">Web Paneli veya Google Sheets'i aç</div>
+          </div>
+          <div class="step-box">
+            <div class="step-num">2</div>
+            <div class="step-text">Takımların Sıra + Kill sayısını yaz</div>
+          </div>
+          <div class="step-box">
+            <div class="step-num">3</div>
+            <div class="step-text">Tek tıkla Discord &amp; OBS'e yayınla!</div>
+          </div>
+        </div>
+
+        <div class="links-row">
+          <a class="link-card panel" href="https://orkunxl.proje1.workers.dev/" target="_blank" rel="noopener noreferrer">
+            <div>
+              <div class="link-head">🌐 Web Reji Paneli</div>
+              <p class="link-sub">Skor gir, görsel puan tablosu indir ve Discord'a tek tıkla gönder.</p>
+            </div>
+            <span class="link-cta">Paneli Aç <span>↗</span></span>
+          </a>
+
+          <a class="link-card obs" href="https://orkunxl.proje1.workers.dev/overlay.html" target="_blank" rel="noopener noreferrer">
+            <div>
+              <div class="link-head">📺 OBS Canlı Yayın Ekranı</div>
+              <p class="link-sub">Şifresiz canlı skor tablosu — OBS tarayıcı kaynağına doğrudan ekle.</p>
+            </div>
+            <span class="link-cta">Yayını Aç <span>↗</span></span>
+          </a>
+
+          <a class="link-card sheets" href="https://docs.google.com/spreadsheets/d/1kddXpNnGK4FXoYsE06_oh3VyiDgXKSgR9DuKSnLtZXo/edit" target="_blank" rel="noopener noreferrer">
+            <div>
+              <div class="link-head">📊 Google Sheets Tablosu</div>
+              <p class="link-sub">Yan yana Sıra + Kill girişi ve 🦅 SAT Reji menüsüyle tam kontrol.</p>
+            </div>
+            <span class="link-cta">Tabloyu Aç <span>↗</span></span>
+          </a>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="bottombar">
+    <button class="btn" id="prevBtn" type="button">◀ Önceki</button>
+    <div class="dots" id="dots" role="tablist" aria-label="Slayt seçimi"></div>
+    <button class="btn btn-primary" id="nextBtn" type="button">Sonraki ▶</button>
+  </footer>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      const counter = document.getElementById('slideCounter');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const dotsWrap = document.getElementById('dots');
+      const fsBtn = document.getElementById('fullscreenBtn');
+      const deck = document.getElementById('deck');
+
+      let current = 0;
+
+      // Build clickable dots
+      const dots = slides.map((_, idx) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'dot' + (idx === 0 ? ' active' : '');
+        dot.setAttribute('aria-label', (idx + 1) + '. Slayt');
+        dot.title = (idx + 1) + ' / ' + total;
+        dot.addEventListener('click', () => goTo(idx));
+        dotsWrap.appendChild(dot);
+        return dot;
+      });
+
+      function goTo(index) {
+        const target = Math.max(0, Math.min(total - 1, index));
+        if (target === current && slides[current].classList.contains('active')) {
+          updateUI();
+          return;
+        }
+        current = target;
+        slides.forEach((slide, idx) => {
+          slide.classList.remove('active', 'prev');
+          if (idx === current) {
+            slide.classList.add('active');
+            slide.scrollTop = 0;
+          } else if (idx < current) {
+            slide.classList.add('prev');
+          }
+        });
+        updateUI();
+      }
+
+      function updateUI() {
+        counter.textContent = (current + 1) + ' / ' + total;
+        prevBtn.disabled = current === 0;
+        nextBtn.disabled = current === total - 1;
+        dots.forEach((dot, idx) => {
+          dot.classList.toggle('active', idx === current);
+        });
+      }
+
+      function next() {
+        if (current < total - 1) goTo(current + 1);
+      }
+
+      function prev() {
+        if (current > 0) goTo(current - 1);
+      }
+
+      prevBtn.addEventListener('click', prev);
+      nextBtn.addEventListener('click', next);
+
+      // Keyboard navigation
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea') return;
+
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          next();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          prev();
+        } else if (e.code === 'Space' || e.key === ' ') {
+          // Avoid double-action if focused on a link or button
+          if (tag === 'a' || tag === 'button') return;
+          e.preventDefault();
+          if (e.shiftKey) prev();
+          else next();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          goTo(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          goTo(total - 1);
+        }
+      });
+
+      // Touch / mobile swipe navigation
+      let touchStartX = 0;
+      let touchStartY = 0;
+
+      deck.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      deck.addEventListener('touchend', (e) => {
+        if (!e.changedTouches || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          if (dx < 0) next();
+          else prev();
+        }
+      }, { passive: true });
+
+      // Fullscreen toggle
+      fsBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      });
+
+      document.addEventListener('fullscreenchange', () => {
+        const isFs = Boolean(document.fullscreenElement);
+        fsBtn.innerHTML = isFs
+          ? '⛶ <span class="btn-label-hide-sm">Çıkış</span>'
+          : '⛶ <span class="btn-label-hide-sm">Tam Ekran</span>';
+      });
+
+      // Optional hash deep-link (#1 .. #7)
+      const hashNum = parseInt(window.location.hash.replace('#', ''), 10);
+      if (hashNum >= 1 && hashNum <= total) {
+        goTo(hashNum - 1);
+      } else {
+        updateUI();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -21,6 +21,7 @@ import type { MatchRecord, TemplateType } from '../core/types.js';
 import {
   renderSlotListPng,
   renderStandingsPng,
+  type RenderImageFormat,
   type SlotTemplateId,
   type StandingsTemplateId,
 } from '../render/table-renderer.js';
@@ -199,16 +200,21 @@ app.use(express.static(PUBLIC_DIR));
 app.use('/assets', express.static(ASSETS_DIR));
 app.use('/logos', express.static(LOGOS_DIR));
 
+let lastStateUpdatedAt = new Date().toISOString();
+const renderCache = new Map<string, { buf: Buffer; mime: string }>();
+
 function buildFullState() {
   const snap = getPublicSnapshot();
   return {
     ...snap,
     bot: getBotStatus(),
-    updatedAt: new Date().toISOString(),
+    updatedAt: lastStateUpdatedAt,
   };
 }
 
 function broadcastState(skipSheetsAutoPush = false) {
+  lastStateUpdatedAt = new Date().toISOString();
+  renderCache.clear();
   const state = buildFullState();
   io.to('admin').emit('state:update', state);
   io.to('overlay').emit('overlay:update', {
@@ -317,7 +323,7 @@ app.get('/api/overlay/state', (_req: Request, res: Response) => {
   res.json({
     ok: true,
     activeTemplate: snap.store.activeTemplate,
-    updatedAt: new Date().toISOString(),
+    updatedAt: lastStateUpdatedAt,
   });
 });
 
@@ -373,34 +379,54 @@ app.get('/api/render/:template', async (req: Request, res: Response) => {
   const templateParam = String(req.params.template ?? 'livescore_purple') as TemplateType;
   const snap = getPublicSnapshot();
   const subtitleParam = typeof req.query.subtitle === 'string' ? req.query.subtitle : undefined;
+  const rawFmt = String(req.query.format ?? 'png').toLowerCase();
+  const format: RenderImageFormat =
+    req.query.download === '1'
+      ? 'png'
+      : rawFmt === 'webp' || rawFmt === 'jpeg'
+        ? rawFmt
+        : 'png';
+  const cacheKey = `${templateParam}:${format}:${lastStateUpdatedAt}:${subtitleParam || ''}`;
 
   try {
-    let png: Buffer;
-    if (templateParam === 'slot_red' || templateParam === 'slot_red_v2') {
-      png = await renderSlotListPng(snap.store.slots, {
-        template: templateParam as SlotTemplateId,
-        subtitle: subtitleParam || undefined,
-      });
-    } else {
-      const validStandings: StandingsTemplateId[] = [
-        'livescore_purple',
-        'livescore_turquoise',
-        'result_red',
-        'result_red_v2',
-      ];
-      const tpl = validStandings.includes(templateParam as StandingsTemplateId)
-        ? (templateParam as StandingsTemplateId)
-        : 'livescore_purple';
-      png = await renderStandingsPng(snap.standings, { template: tpl, subtitle: subtitleParam || undefined });
+    let cached = renderCache.get(cacheKey);
+    if (!cached) {
+      let buf: Buffer;
+      if (templateParam === 'slot_red' || templateParam === 'slot_red_v2') {
+        buf = await renderSlotListPng(snap.store.slots, {
+          template: templateParam as SlotTemplateId,
+          subtitle: subtitleParam || undefined,
+          format,
+        });
+      } else {
+        const validStandings: StandingsTemplateId[] = [
+          'livescore_purple',
+          'livescore_turquoise',
+          'result_red',
+          'result_red_v2',
+        ];
+        const tpl = validStandings.includes(templateParam as StandingsTemplateId)
+          ? (templateParam as StandingsTemplateId)
+          : 'livescore_purple';
+        buf = await renderStandingsPng(snap.standings, {
+          template: tpl,
+          subtitle: subtitleParam || undefined,
+          format,
+        });
+      }
+      const mime = format === 'webp' ? 'image/webp' : format === 'jpeg' ? 'image/jpeg' : 'image/png';
+      if (renderCache.size >= 24) renderCache.clear();
+      cached = { buf, mime };
+      renderCache.set(cacheKey, cached);
     }
 
-    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Content-Type', cached.mime);
     res.setHeader('Cache-Control', 'no-store');
     if (req.query.download === '1') {
       const safeName = templateParam.replace(/[^a-z0-9_-]/gi, '');
       res.setHeader('Content-Disposition', `attachment; filename="SAT_${safeName || 'table'}.png"`);
     }
-    res.send(png);
+    res.send(cached.buf);
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Render hatası' });
   }

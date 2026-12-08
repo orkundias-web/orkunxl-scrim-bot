@@ -122,10 +122,16 @@ export function applySheetPayloadToStore(payload: SheetSyncPayload): {
 
   if (payload.room && typeof payload.room === 'object') {
     if (typeof payload.room.dateText === 'string' && payload.room.dateText.trim()) {
-      store.room.dateText = payload.room.dateText.trim().slice(0, 32);
+      const rawDate = payload.room.dateText.trim();
+      if (!/GMT|UTC|\d{2}:\d{2}:\d{2}/.test(rawDate)) {
+        store.room.dateText = rawDate.slice(0, 32);
+      }
     }
     if (typeof payload.room.startTime === 'string' && payload.room.startTime.trim()) {
-      store.room.startTime = payload.room.startTime.trim().slice(0, 16);
+      const rawTime = payload.room.startTime.trim();
+      if (!/1899|GMT|UTC/.test(rawTime)) {
+        store.room.startTime = rawTime.slice(0, 16);
+      }
     }
     if (typeof payload.room.password === 'string' && payload.room.password.trim()) {
       store.room.password = payload.room.password.trim().slice(0, 32);
@@ -810,7 +816,7 @@ function readSheetData_() {
   let totalMatches = Math.max(mCount, maxMatchFound, 4);
   const odaSh = ss.getSheetByName('ODA');
   if (odaSh && odaSh.getLastRow() > 1) {
-    const vals = odaSh.getRange(2, 1, odaSh.getLastRow() - 1, 2).getValues();
+    const vals = odaSh.getRange(2, 1, odaSh.getLastRow() - 1, 2).getDisplayValues();
     for (const r of vals) {
       const k = String(r[0] || '').trim().toLowerCase();
       const v = String(r[1] || '').trim();

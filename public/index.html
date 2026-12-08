@@ -374,7 +374,7 @@
           </div>
 
           <div class="preview-frame">
-            <img id="standingsPreview" src="/api/render/livescore_purple" alt="Tablo Önizleme" />
+            <img id="standingsPreview" src="/api/render/livescore_purple?format=webp" alt="Tablo Önizleme" />
           </div>
 
           <div class="actions" style="margin-top:12px;">
@@ -424,7 +424,7 @@
         <div class="card">
           <div class="card-head"><h2 class="card-title">Kırmızı Slot Önizleme</h2></div>
           <div class="preview-frame">
-            <img id="slotPreview" src="/api/render/slot_red" alt="Slot Önizleme" />
+            <img id="slotPreview" src="/api/render/slot_red?format=webp" alt="Slot Önizleme" />
           </div>
         </div>
       </div>
@@ -628,7 +628,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/socket.io/socket.io.js" onerror="window.__noSocketIo=true"></script>
   <script>
     let appState = null;
     let activeMatch = 1;
@@ -798,23 +797,28 @@
       showToast(`${activeMatch}. Maç tek tıkla işlendi!`);
     }
 
+    let stateSeq = 0;
+
     async function pickTemplate(tpl) {
       activeTpl = tpl;
+      stateSeq++;
       document.querySelectorAll('.tpl-btn').forEach(b => b.classList.toggle('active', b.dataset.t === tpl));
-      await fetch('/api/session', {
+      refreshPreviews();
+      const res = await fetch('/api/session', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ activeTemplate: tpl }),
       });
-      refreshPreviews();
+      const data = await res.json().catch(() => ({}));
+      if (data.ok && data.state) applyState(data.state, true);
     }
 
     function refreshPreviews() {
-      document.getElementById('standingsPreview').src = `/api/render/${activeTpl}?t=${Date.now()}`;
+      document.getElementById('standingsPreview').src = `/api/render/${activeTpl}?format=webp&t=${Date.now()}`;
     }
 
     function refreshSlotPreview() {
-      document.getElementById('slotPreview').src = `/api/render/slot_red?t=${Date.now()}`;
+      document.getElementById('slotPreview').src = `/api/render/slot_red?format=webp&t=${Date.now()}`;
     }
 
     function downloadActivePng() { window.open(`/api/render/${activeTpl}?download=1`, '_blank'); }
@@ -1130,7 +1134,7 @@
       document.getElementById('teamSuggestions').innerHTML = teams.map(t => `<option value="${escapeAttr(t.name)}">`).join('');
       document.getElementById('teamsList').innerHTML = teams.map(t => `
         <div class="team-card">
-          ${t.logoFile ? `<img src="/logos/${encodeURIComponent(t.logoFile)}" alt="" />` : '<div style="width:38px;height:38px;background:#000;border-radius:7px;"></div>'}
+          ${t.logoFile ? `<img loading="lazy" src="/logos/${encodeURIComponent(t.logoFile)}" alt="" />` : '<div style="width:38px;height:38px;background:#000;border-radius:7px;"></div>'}
           <div style="flex:1;font-weight:700;font-size:13px;">${escapeAttr(t.name)}</div>
           <button class="btn btn-sm" onclick="removeTeam('${escapeAttr(t.id)}')">✕</button>
         </div>
@@ -1255,22 +1259,32 @@
         document.getElementById('logoutBtn').title = `Giriş yapan: ${username}`;
       }
 
-      if (typeof io !== 'undefined' && !window.__noSocketIo) {
-        if (!socketInstance) {
-          socketInstance = io();
-          socketInstance.on('state:update', (s) => {
-            if (isAuthenticated) applyState(s);
-          });
-        }
-      } else if (!pollTimer) {
+      const startPolling = () => {
+        if (pollTimer) return;
         pollTimer = setInterval(() => {
           if (isAuthenticated && !document.hidden && !document.activeElement?.matches('input,textarea,select')) {
+            const reqSeq = stateSeq;
             fetch('/api/state')
               .then(r => (r.ok ? r.json() : null))
-              .then(s => { if (s) applyState(s); })
+              .then(s => { if (s && reqSeq === stateSeq) applyState(s); })
               .catch(() => {});
           }
         }, 4000);
+      };
+
+      if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+        const sc = document.createElement('script');
+        sc.src = '/socket.io/socket.io.js';
+        sc.onload = () => {
+          if (typeof io !== 'undefined' && !socketInstance) {
+            socketInstance = io();
+            socketInstance.on('state:update', (s) => { if (isAuthenticated) applyState(s); });
+          } else startPolling();
+        };
+        sc.onerror = startPolling;
+        document.head.appendChild(sc);
+      } else {
+        startPolling();
       }
 
       fetch('/api/state')

@@ -20,6 +20,7 @@ export interface StandingRow {
 }
 
 export type SlotTemplateId = 'slot_red' | 'slot_red_v2';
+export type RenderImageFormat = 'png' | 'webp' | 'jpeg';
 
 export interface SlotEntry {
   slotNumber: number; // 3..22 rendered on image
@@ -30,6 +31,7 @@ export interface SlotEntry {
 export interface RenderStandingsOptions {
   template: StandingsTemplateId;
   subtitle?: string;
+  format?: RenderImageFormat;
 }
 
 interface ColumnLayout {
@@ -394,12 +396,14 @@ export async function renderStandingsPng(
     );
   }
 
+  if (options.format === 'webp') return canvas.toBuffer('image/webp', 90);
+  if (options.format === 'jpeg') return canvas.toBuffer('image/jpeg', 90);
   return canvas.toBuffer('image/png');
 }
 
 export async function renderSlotListPng(
   slots: SlotEntry[],
-  options: { template: SlotTemplateId; subtitle?: string }
+  options: { template: SlotTemplateId; subtitle?: string; format?: RenderImageFormat }
 ): Promise<Buffer> {
   const isWithLogo = options.template === 'slot_red';
   const file = isWithLogo ? 'SAT Organization Slot.jpg' : 'SAT Organization Slot_2.jpg';
@@ -445,5 +449,7 @@ export async function renderSlotListPng(
     drawSubtitleBadge(ctx, options.subtitle, 960, 178, '#D92626');
   }
 
+  if (options.format === 'webp') return canvas.toBuffer('image/webp', 90);
+  if (options.format === 'jpeg') return canvas.toBuffer('image/jpeg', 90);
   return canvas.toBuffer('image/png');
 }

@@ -25,16 +25,16 @@
 <body>
   <img id="layerA" alt="" />
   <img id="layerB" alt="" style="opacity:0;" />
-  <script src="/socket.io/socket.io.js" onerror="window.__noSocketIo=true"></script>
   <script>
     const params = new URLSearchParams(location.search);
     const fixedTpl = params.get('template');
     let front = 'A';
     let lastUpdatedAt = '';
+    let lastTpl = '';
 
     function updateImage(template) {
       const tpl = fixedTpl || template || 'livescore_purple';
-      const url = `/api/render/${encodeURIComponent(tpl)}?t=${Date.now()}`;
+      const url = `/api/render/${encodeURIComponent(tpl)}?format=webp&t=${Date.now()}`;
       const next = document.getElementById(front === 'A' ? 'layerB' : 'layerA');
       const curr = document.getElementById(front === 'A' ? 'layerA' : 'layerB');
       next.onload = () => {
@@ -45,22 +45,38 @@
       next.src = url;
     }
 
-    if (typeof io !== 'undefined' && !window.__noSocketIo) {
-      const socket = io();
-      socket.on('overlay:update', (s) => updateImage(s?.activeTemplate));
-    } else {
+    function startPolling() {
       setInterval(() => {
         fetch('/api/overlay/state').then(r => r.json()).then(s => {
-          if (s?.updatedAt && s.updatedAt !== lastUpdatedAt) {
-            lastUpdatedAt = s.updatedAt;
-            updateImage(s?.activeTemplate);
+          const tpl = s?.activeTemplate || 'livescore_purple';
+          if ((s?.updatedAt && s.updatedAt !== lastUpdatedAt) || tpl !== lastTpl) {
+            lastUpdatedAt = s?.updatedAt || lastUpdatedAt;
+            lastTpl = tpl;
+            updateImage(tpl);
           }
         }).catch(() => {});
       }, 3000);
     }
+
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      const sc = document.createElement('script');
+      sc.src = '/socket.io/socket.io.js';
+      sc.onload = () => {
+        if (typeof io !== 'undefined') {
+          const socket = io();
+          socket.on('overlay:update', (s) => updateImage(s?.activeTemplate));
+        } else startPolling();
+      };
+      sc.onerror = startPolling;
+      document.head.appendChild(sc);
+    } else {
+      startPolling();
+    }
+
     fetch('/api/overlay/state').then(r => r.json()).then(s => {
       lastUpdatedAt = s?.updatedAt || '';
-      updateImage(s?.activeTemplate);
+      lastTpl = s?.activeTemplate || 'livescore_purple';
+      updateImage(lastTpl);
     });
   </script>
 </body>
