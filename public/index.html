@@ -448,7 +448,7 @@
     let activeMatch = 1;
     let activeTpl = 'livescore_purple';
     let guildMeta = { channels: [], roles: [] };
-    const PLACEMENT = [15,12,10,8,6,4,2,1,1,1,1,1,0,0,0,0,0,0,0,0];
+    const PLACEMENT = [15,12,10,8,6,4,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0];
 
     function showToast(msg, isErr = false) {
       const el = document.getElementById('toast');
@@ -479,7 +479,7 @@
       const byRank = new Map((matchData?.teams || []).map(t => [t.rank, t]));
       if (matchData?.mapName) document.getElementById('matchMap').value = matchData.mapName;
 
-      for (let r = 1; r <= 18; r++) {
+      for (let r = 1; r <= 25; r++) {
         const existing = byRank.get(r);
         const placeP = PLACEMENT[r - 1] ?? 0;
         const kills = existing?.kills ?? 0;
@@ -520,7 +520,7 @@
 
     async function saveActiveMatch() {
       const teams = [];
-      for (let r = 1; r <= 18; r++) {
+      for (let r = 1; r <= 25; r++) {
         const name = document.querySelector(`.team-in[data-rank="${r}"]`).value.trim();
         const kills = Number(document.querySelector(`.kill-in[data-rank="${r}"]`).value) || 0;
         if (name) teams.push({ rank: r, teamName: name, kills });
@@ -785,7 +785,7 @@
       }
 
       document.getElementById('totalTeamsBadge').textContent = `${state.standings?.length || 0} takım`;
-      document.getElementById('standingsBody').innerHTML = (state.standings || []).slice(0, 18).map(r => `
+      document.getElementById('standingsBody').innerHTML = (state.standings || []).slice(0, 25).map(r => `
         <tr>
           <td style="font-weight:800;">#${r.position}</td>
           <td style="font-weight:700;">${escapeAttr(r.teamName)}</td>

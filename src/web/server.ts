@@ -95,7 +95,7 @@ function parseQuickText(rawText: string): Array<{ rank: number; teamName: string
     }
     parsed.push({ rank: parsed.length + 1, teamName, kills });
   }
-  return parsed.slice(0, 20);
+  return parsed.slice(0, 25);
 }
 
 app.get('/api/state', (_req: Request, res: Response) => {
