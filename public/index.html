@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SAT Hızlı Reji — Scrim & Turnuva Stüdyosu</title>
+  <title>OrkunXL Bot · SAT Hızlı Reji</title>
   <style>
     :root {
       --bg: #0c0d12;
@@ -170,9 +170,9 @@
 <body>
   <header>
     <div class="brand">
-      <div class="brand-badge">SAT HIZLI REJİ</div>
+      <div class="brand-badge">ORKUNXL BOT</div>
       <div>
-        <div style="font-weight:800;font-size:15px;">SAT Organization · Exon 2.0</div>
+        <div style="font-weight:800;font-size:15px;">OrkunXL Bot · SAT Hızlı Reji</div>
         <div class="muted">15 saniyede skor gir → Kırmızı Result / Mor LiveScore & OBS hazır</div>
       </div>
     </div>
@@ -334,7 +334,13 @@
           <input id="teamLogoInput" type="file" accept="image/*" />
           <button class="btn btn-red" type="submit">➕ Takım / Logo Kaydet</button>
         </form>
-        <p class="muted">İpucu: Discord'da <code>#logo-yükleme</code> kanalına <b>Takım Adı</b> yazıp resim atan takımlar da buraya otomatik düşer.</p>
+        <div class="row-actions" style="margin-bottom:12px;padding:10px;background:#0e1018;border:1px solid var(--border);border-radius:8px;">
+          <span style="font-size:13px;font-weight:700;">📂 Toplu Yükle (Dosya Adı = Takım Adı):</span>
+          <input id="bulkLogoInput" type="file" accept="image/*" multiple />
+          <button class="btn btn-green btn-sm" onclick="submitBulkLogos()">⬆️ Toplu Kaydet</button>
+          <button class="btn btn-purple btn-sm" onclick="importDiscordLogos()">📥 Discord #logo-yükleme'den Çek</button>
+        </div>
+        <p class="muted">İpucu: Discord'da <code>#logo-yükleme</code> kanalına <b>Takım Adı</b> yazıp resim atan takımlar otomatik düşer; eski <code>#丨logo-yükleme</code> kanalındakileri ise tek tıkla çekebilirsiniz.</p>
         <div id="teamsList" class="team-grid"></div>
       </div>
     </section>
@@ -352,6 +358,8 @@
           <label class="field">Result Kanal ID <input id="cfgResultCh" placeholder="123456789..." /></label>
           <label class="field">ID-Pass Kanal ID <input id="cfgPassCh" placeholder="123456789..." /></label>
           <label class="field">Logo Yükleme Kanal ID <input id="cfgLogoCh" placeholder="123456789..." /></label>
+          <label class="field">Komut Kanalı ID (livescore/result/slot) <input id="cfgCmdCh" placeholder="123456789..." /></label>
+          <label class="field">Slot Giriş Kanalı ID (#丨slot-ayarla) <input id="cfgSlotInCh" placeholder="123456789..." /></label>
           <label class="field">@ID PASS Rol ID <input id="cfgRoleId" placeholder="123456789..." /></label>
         </div>
         <div class="row-actions" style="margin-top:14px;">
@@ -597,6 +605,32 @@
       showToast(`Takım kaydedildi: ${data.team.name}`);
     }
 
+    async function submitBulkLogos() {
+      const files = document.getElementById('bulkLogoInput').files;
+      if (!files || files.length === 0) return showToast('Önce birden fazla logo seçin.', true);
+      const fd = new FormData();
+      for (const f of files) fd.append('logos', f);
+      const res = await fetch('/api/teams/bulk', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Hata', true);
+      document.getElementById('bulkLogoInput').value = '';
+      applyState(data.state);
+      showToast(`${data.count} takım logosu toplu yüklendi!`);
+    }
+
+    async function importDiscordLogos() {
+      const chId = document.getElementById('cfgLogoCh').value.trim();
+      const res = await fetch('/api/discord/import-logos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ channelId: chId || undefined }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Çekilemedi', true);
+      fetch('/api/state').then(r => r.json()).then(applyState);
+      showToast(`#${data.channelName}: ${data.importedCount} logo içe aktarıldı!`);
+    }
+
     async function removeTeam(id) {
       const res = await fetch(`/api/teams/${id}`, { method: 'DELETE' });
       const data = await res.json();
@@ -616,6 +650,8 @@
           resultChannelId: document.getElementById('cfgResultCh').value.trim() || undefined,
           passChannelId: document.getElementById('cfgPassCh').value.trim() || undefined,
           logoChannelId: document.getElementById('cfgLogoCh').value.trim() || undefined,
+          commandChannelId: document.getElementById('cfgCmdCh').value.trim() || undefined,
+          slotInputChannelId: document.getElementById('cfgSlotInCh').value.trim() || undefined,
           idPassRoleId: document.getElementById('cfgRoleId').value.trim() || undefined,
         },
       };
@@ -706,6 +742,8 @@
       document.getElementById('cfgResultCh').value = state.store?.channels?.resultChannelId || '';
       document.getElementById('cfgPassCh').value = state.store?.channels?.passChannelId || '';
       document.getElementById('cfgLogoCh').value = state.store?.channels?.logoChannelId || '';
+      document.getElementById('cfgCmdCh').value = state.store?.channels?.commandChannelId || '';
+      document.getElementById('cfgSlotInCh').value = state.store?.channels?.slotInputChannelId || '';
       document.getElementById('cfgRoleId').value = state.store?.channels?.idPassRoleId || '';
 
       buildMatchTable();

@@ -17,6 +17,9 @@ export interface ChannelConfig {
   resultChannelId?: string;
   passChannelId?: string;
   logoChannelId?: string;
+  extraLogoChannelIds?: string[];
+  commandChannelId?: string;
+  slotInputChannelId?: string;
   idPassRoleId?: string;
   checkinEmoji: string;
 }

@@ -25,6 +25,7 @@ import {
 } from '../render/table-renderer.js';
 import {
   getBotStatus,
+  importLogosFromChannel,
   publishRoomToDiscord,
   publishSlotToDiscord,
   publishStandingsToDiscord,
@@ -122,6 +123,32 @@ app.post('/api/teams', upload.single('logo'), (req: Request, res: Response) => {
   const ext = req.file?.originalname ? path.extname(req.file.originalname) : '.png';
   const team = upsertTeam(name, req.file?.buffer, ext);
   res.json({ ok: true, team, state: broadcastState() });
+});
+
+app.post('/api/teams/bulk', upload.array('logos', 40), (req: Request, res: Response) => {
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  if (files.length === 0) {
+    res.status(400).json({ ok: false, error: 'En az 1 logo dosyası seçin.' });
+    return;
+  }
+  const added: string[] = [];
+  for (const f of files) {
+    const ext = path.extname(f.originalname || '.png') || '.png';
+    const teamName = path.basename(f.originalname || 'TAKIM', ext).trim();
+    if (!teamName) continue;
+    upsertTeam(teamName, f.buffer, ext);
+    added.push(teamName);
+  }
+  res.json({ ok: true, count: added.length, teams: added, state: broadcastState() });
+});
+
+app.post('/api/discord/import-logos', async (req: Request, res: Response) => {
+  const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : undefined;
+  const result = await importLogosFromChannel(channelId || undefined, 300);
+  if (result.ok) {
+    broadcastState();
+  }
+  res.status(result.ok ? 200 : 400).json(result);
 });
 
 app.delete('/api/teams/:id', (req: Request, res: Response) => {

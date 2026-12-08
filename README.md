@@ -1,4 +1,4 @@
-# SAT Hızlı Reji & Exon 2.0 Discord Botu
+# OrkunXL Bot · SAT Hızlı Reji (Exon 2.0)
 
 **SAT Organization** için geliştirilen **sıfır maliyetli (API zorunluluğu olmayan)**, herkesin 15 saniyede kullanabileceği PUBG Mobile Emülatör Scrim & Turnuva otomasyonudur.
 

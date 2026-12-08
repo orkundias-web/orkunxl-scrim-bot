@@ -67,39 +67,41 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
   if (page === 'scrim') {
     return new EmbedBuilder()
       .setColor(0xd92626)
-      .setTitle('🏆 SAT Scrim Botu — Scrim & Tablo Komutları')
+      .setTitle('🏆 OrkunXL Bot — Scrim & Tablo Komutları')
       .setDescription(
         [
           '**Komutsuz Logo Yükleme:** `#logo-yükleme` kanalına **Takım Adı** yazıp logo görseli ekleyin → otomatik kaydedilir.',
+          '`.logo-tara [#kanal]` — Eski logo kanalındaki tüm geçmiş logoları tek seferde içe aktarır',
           '`.temizle` — Aktif scrim slot ve maç verilerini sıfırlar (logolar korunur)',
           '`.tikbelirle <emoji>` — Check-in emojisini ayarlar (şu an: ' + store.channels.checkinEmoji + ')',
           '`.pass #kanal [@rol]` — Emoji atan takımları slot listesine alır + rol verir',
-          '`.slot` / `.slot2` — Kırmızı Slot PNG üretip `#scrim-slot` kanalına atar',
-          '`.livescore` / `.livescore2` — Mor/Turkuaz LiveScore PNG + `WİN` mesajını `#scrim-livescore` kanalına atar',
-          '`.result` / `.result2` — Kırmızı Final Result PNG + İlk 3 mesajını `#scrim-result` kanalına atar',
+          '`slot` / `.slot` / `.slot2` — Kırmızı Slot PNG üretip `#scrim-slot` kanalına atar',
+          '`livescore` / `.livescore` / `.livescore2` — Mor/Turkuaz LiveScore PNG + `WİN` mesajını `#scrim-livescore` kanalına atar',
+          '`result` / `.result` / `.result2` — Kırmızı Final Result PNG + İlk 3 mesajını `#scrim-result` kanalına atar',
           '`.odaşifre <şifre>` — Oda şifresini günceller',
           '`.oda <maç_no> <oda_id> [#kanal]` — Oda bilgilerini renkli çubukla dağıtır',
         ].join('\n')
       )
-      .setFooter({ text: 'SAT Organization · Hızlı Reji + Exon 2.0' });
+      .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
   }
   if (page === 'yonetim') {
     return new EmbedBuilder()
       .setColor(0x8b3dff)
-      .setTitle('🛡️ SAT Scrim Botu — Kurulum & Yönetim')
+      .setTitle('🛡️ OrkunXL Bot — Kurulum & Yönetim')
       .setDescription(
         [
-          '`.kanal-ayarla <slot|livescore|result|pass|logo> #kanal` — Hedef kanalları bağlar',
+          '`.kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal` — Hedef kanalları bağlar',
+          '`.logo-tara [#kanal]` — Eski `#丨logo-yükleme` kanalındaki tüm logoları çeker',
           '`.rol-ayarla @ID PASS` — Oda bilgisi rolünü ayarlar',
           '`.rolal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
           '`.kilitle` / `.kilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
         ].join('\n')
       )
-      .setFooter({ text: 'SAT Organization · Yalnızca Yetkililer' });
+      .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
   }
   return new EmbedBuilder()
     .setColor(0xd92626)
-    .setTitle('🦅 SAT Scrim Studio — Hızlı Yardım')
+    .setTitle('🦅 OrkunXL Bot — Hızlı Yardım')
     .setDescription(
       [
         'Google E-Tablo gerektirmez, sonuçları doğrudan **hedef kanallara** yollar ve **Hızlı Reji** paneliyle eşzamanlı çalışır.',
@@ -110,7 +112,7 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
         'Aşağıdaki butonlardan komut kategorisini seçin:',
       ].join('\n')
     )
-    .setFooter({ text: 'SAT Organization · Sıfır Maliyetli Hızlı Reji' });
+    .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
 }
 
 function buildHelpButtons(): ActionRowBuilder<ButtonBuilder> {
@@ -271,6 +273,60 @@ export async function publishRoomToDiscord(
   return { ok: true, channelName: 'name' in channel ? String(channel.name) : targetId };
 }
 
+export async function importLogosFromChannel(
+  channelId?: string,
+  limit = 300
+): Promise<{ ok: boolean; importedCount: number; scannedMessages: number; channelName?: string; error?: string }> {
+  const store = loadStore();
+  const targetId = channelId ?? store.channels.logoChannelId;
+  const channel = await resolveSendableChannel(targetId);
+  if (!channel || !('messages' in channel)) {
+    return {
+      ok: false,
+      importedCount: 0,
+      scannedMessages: 0,
+      error: 'Bot bağlı değil veya Logo kanalı ayarlı değil (.kanal-ayarla logo #kanal).',
+    };
+  }
+
+  const collected: Message[] = [];
+  let beforeId: string | undefined;
+  while (collected.length < limit) {
+    const batchSize = Math.min(100, limit - collected.length);
+    const fetched = await channel.messages.fetch({ limit: batchSize, ...(beforeId ? { before: beforeId } : {}) });
+    if (fetched.size === 0) break;
+    collected.push(...fetched.values());
+    beforeId = fetched.last()?.id;
+    if (fetched.size < batchSize) break;
+  }
+
+  let importedCount = 0;
+  // Process oldest to newest so newer logos for same team overwrite older ones
+  for (const m of [...collected].reverse()) {
+    if (m.attachments.size === 0) continue;
+    const teamName = m.content.split(/\r?\n/)[0]?.trim();
+    const att = m.attachments.find((a) => (a.contentType ?? '').startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(a.name ?? ''));
+    if (!teamName || !att) continue;
+    try {
+      const resp = await fetch(att.url);
+      if (!resp.ok) continue;
+      const buf = Buffer.from(await resp.arrayBuffer());
+      const ext = path.extname(att.name || '.png') || '.png';
+      upsertTeam(teamName, buf, ext);
+      importedCount++;
+    } catch {
+      // Skip broken attachment URL
+    }
+  }
+
+  return {
+    ok: true,
+    importedCount,
+    scannedMessages: collected.length,
+    channelName: 'name' in channel ? String(channel.name) : targetId,
+  };
+}
+
 function hasManagePerm(msg: Message): boolean {
   if (!msg.member) return false;
   return (
@@ -280,13 +336,45 @@ function hasManagePerm(msg: Message): boolean {
   );
 }
 
+const BARE_COMMANDS = new Set([
+  'livescore',
+  'livescore2',
+  'live',
+  'live-mavi',
+  'result',
+  'result2',
+  'sonuçlar',
+  'sonuclar',
+  'slot',
+  'slot2',
+  'slotlar',
+  'yardım',
+  'yardim',
+  'help',
+]);
+
 async function handleDotCommand(msg: Message): Promise<void> {
   const raw = msg.content.trim();
-  if (!raw.startsWith('.')) return;
+  if (!raw) return;
 
-  const parts = raw.slice(1).trim().split(/\s+/);
-  const cmd = (parts[0] ?? '').toLowerCase();
-  const args = parts.slice(1);
+  const store = loadStore();
+  const hasPrefix = raw.startsWith('.') || raw.startsWith('!');
+  let cmd = '';
+  let args: string[] = [];
+
+  if (hasPrefix) {
+    const parts = raw.slice(1).trim().split(/\s+/);
+    cmd = (parts[0] ?? '').toLowerCase();
+    args = parts.slice(1);
+  } else {
+    const firstWord = raw.split(/\s+/)[0]?.toLowerCase() ?? '';
+    const isCommandChannel = Boolean(store.channels.commandChannelId && msg.channelId === store.channels.commandChannelId);
+    const isSingleWordBare = raw.split(/\s+/).length === 1 && BARE_COMMANDS.has(firstWord) && hasManagePerm(msg);
+    if (!isCommandChannel && !isSingleWordBare) return;
+    if (!BARE_COMMANDS.has(firstWord)) return;
+    cmd = firstWord;
+    args = raw.split(/\s+/).slice(1);
+  }
 
   if (cmd === 'yardım' || cmd === 'yardim' || cmd === 'help') {
     await msg.reply({ embeds: [buildHelpEmbed('genel')], components: [buildHelpButtons()] });
@@ -295,13 +383,11 @@ async function handleDotCommand(msg: Message): Promise<void> {
 
   if (!hasManagePerm(msg)) return;
 
-  const store = loadStore();
-
   if (cmd === 'kanal-ayarla') {
     const kind = (args[0] ?? '').toLowerCase();
     const ch = msg.mentions.channels.first();
     if (!ch) {
-      await msg.reply('Kullanım: `.kanal-ayarla <slot|livescore|result|pass|logo> #kanal`');
+      await msg.reply('Kullanım: `.kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal`');
       return;
     }
     if (kind === 'slot') store.channels.slotChannelId = ch.id;
@@ -309,12 +395,26 @@ async function handleDotCommand(msg: Message): Promise<void> {
     else if (kind === 'result') store.channels.resultChannelId = ch.id;
     else if (kind === 'pass') store.channels.passChannelId = ch.id;
     else if (kind === 'logo') store.channels.logoChannelId = ch.id;
+    else if (kind === 'komut') store.channels.commandChannelId = ch.id;
+    else if (kind === 'slotgiris') store.channels.slotInputChannelId = ch.id;
     else {
-      await msg.reply('Geçersiz tür. Seçenekler: `slot`, `livescore`, `result`, `pass`, `logo`');
+      await msg.reply('Seçenekler: `slot`, `livescore`, `result`, `pass`, `logo`, `komut`, `slotgiris`');
       return;
     }
     saveStore(store);
     await msg.reply(`✅ **${kind}** kanalı <#${ch.id}> olarak ayarlandı.`);
+    return;
+  }
+
+  if (cmd === 'logo-tara' || cmd === 'logotara') {
+    const ch = msg.mentions.channels.first();
+    const waitMsg = await msg.reply('⏳ Kanaldaki geçmiş logolar taranıyor...');
+    const res = await importLogosFromChannel(ch?.id ?? store.channels.logoChannelId, 300);
+    await waitMsg.edit(
+      res.ok
+        ? `✅ **#${res.channelName}** tarandı (${res.scannedMessages} mesaj): **${res.importedCount}** adet takım logosu içe aktarıldı!`
+        : `❌ ${res.error}`
+    );
     return;
   }
 
@@ -375,7 +475,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     return;
   }
 
-  if (cmd === 'slot' || cmd === 'slot2') {
+  if (cmd === 'slot' || cmd === 'slot2' || cmd === 'slotlar') {
     const tpl: SlotTemplateId = cmd === 'slot2' ? 'slot_red_v2' : 'slot_red';
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.slotChannelId ?? msg.channelId;
     const res = await publishSlotToDiscord(tpl, targetCh);
@@ -387,8 +487,9 @@ async function handleDotCommand(msg: Message): Promise<void> {
     return;
   }
 
-  if (cmd === 'livescore' || cmd === 'livescore2') {
-    const tpl: StandingsTemplateId = cmd === 'livescore2' ? 'livescore_turquoise' : 'livescore_purple';
+  if (cmd === 'livescore' || cmd === 'livescore2' || cmd === 'live' || cmd === 'live-mavi') {
+    const tpl: StandingsTemplateId =
+      cmd === 'livescore2' || cmd === 'live-mavi' ? 'livescore_turquoise' : 'livescore_purple';
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.livescoreChannelId ?? msg.channelId;
     const res = await publishStandingsToDiscord(tpl, targetCh);
     if (res.ok && targetCh !== msg.channelId) {
@@ -399,7 +500,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     return;
   }
 
-  if (cmd === 'result' || cmd === 'result2') {
+  if (cmd === 'result' || cmd === 'result2' || cmd === 'sonuçlar' || cmd === 'sonuclar') {
     const tpl: StandingsTemplateId = cmd === 'result2' ? 'result_red_v2' : 'result_red';
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.resultChannelId ?? msg.channelId;
     const res = await publishStandingsToDiscord(tpl, targetCh);
@@ -497,7 +598,10 @@ export async function startDiscordBot(): Promise<BotStatus> {
     ],
   });
 
-  client.once('clientReady', () => {
+  client.once('clientReady', async () => {
+    if (client?.user && client.user.username !== 'OrkunXL Bot') {
+      await client.user.setUsername('OrkunXL Bot').catch(() => undefined);
+    }
     const firstGuild = client?.guilds.cache.first();
     status = {
       state: 'ready',
@@ -505,7 +609,7 @@ export async function startDiscordBot(): Promise<BotStatus> {
       guildCount: client?.guilds.cache.size ?? 0,
       guildName: firstGuild?.name,
     };
-    console.log(`[Discord Bot] Baglandi: ${status.tag} (${status.guildCount} sunucu)`);
+    console.log(`[OrkunXL Bot] Baglandi: ${status.tag} (${status.guildCount} sunucu)`);
   });
 
   client.on('interactionCreate', async (interaction) => {
@@ -523,8 +627,13 @@ export async function startDiscordBot(): Promise<BotStatus> {
     if (msg.author.bot || !msg.guild) return;
     try {
       const store = loadStore();
-      // Komutsuz Logo Yükleme: Logo kanalında takım adı + resim eki
-      if (store.channels.logoChannelId && msg.channelId === store.channels.logoChannelId && msg.attachments.size > 0) {
+      const logoChannels = [
+        store.channels.logoChannelId,
+        ...(store.channels.extraLogoChannelIds ?? []),
+      ].filter(Boolean);
+
+      // Komutsuz Logo Yükleme: Logo kanallarında takım adı + resim eki
+      if (logoChannels.includes(msg.channelId) && msg.attachments.size > 0) {
         const teamName = msg.content.split(/\r?\n/)[0]?.trim();
         const att = msg.attachments.find((a) => (a.contentType ?? '').startsWith('image/'));
         if (teamName && att) {
@@ -537,6 +646,38 @@ export async function startDiscordBot(): Promise<BotStatus> {
           return;
         }
       }
+
+      // Bulut Tarzı Komutsuz Slot Giriş Kanalı (#丨slot-ayarla)
+      if (
+        store.channels.slotInputChannelId &&
+        msg.channelId === store.channels.slotInputChannelId &&
+        !msg.content.trim().startsWith('.') &&
+        !msg.content.trim().startsWith('!') &&
+        hasManagePerm(msg)
+      ) {
+        const lines = msg.content
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (lines.length >= 3) {
+          let cursor = 3;
+          const newSlots: Array<{ slotNumber: number; teamName: string }> = [];
+          for (const line of lines) {
+            const m = line.match(/^(\d{1,2})\s*[:\-\.\)]\s*(.+)$/);
+            if (m) {
+              newSlots.push({ slotNumber: Number(m[1]), teamName: m[2].trim().slice(0, 32) });
+            } else if (cursor <= 25) {
+              newSlots.push({ slotNumber: cursor++, teamName: line.slice(0, 32) });
+            }
+          }
+          store.slots = newSlots.sort((a, b) => a.slotNumber - b.slotNumber);
+          saveStore(store);
+          await msg.react('✅').catch(() => undefined);
+          await msg.reply(`✅ **${newSlots.length}** takım slota alındı! Görsel için \`slot\` yazabilirsiniz.`);
+          return;
+        }
+      }
+
       await handleDotCommand(msg);
     } catch (err) {
       console.error('[Discord Bot] Komut hatasi:', err);
