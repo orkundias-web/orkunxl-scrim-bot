@@ -135,8 +135,7 @@ export async function publishSlotToDiscord(
     return { ok: false, error: 'Bot bağlı değil veya Slot kanalı ayarlı değil (.kanal-ayarla slot #kanal).' };
   }
 
-  const subtitle = `${store.room.dateText} · ${store.room.startTime} TR`;
-  const png = await renderSlotListPng(store.slots, { template, subtitle });
+  const png = await renderSlotListPng(store.slots, { template });
   const extraSlots = store.slots
     .filter((s) => s.slotNumber < 3 || s.slotNumber > 22)
     .sort((a, b) => a.slotNumber - b.slotNumber)
@@ -192,7 +191,7 @@ export async function publishStandingsToDiscord(
     };
   }
 
-  const png = await renderStandingsPng(standings, { template, subtitle: recommendedSubtitle });
+  const png = await renderStandingsPng(standings, { template });
   const roleMention = store.channels.idPassRoleId ? `<@&${store.channels.idPassRoleId}>` : '@ID PASS';
 
   let content = '';
@@ -271,6 +270,129 @@ export async function publishRoomToDiscord(
 
   await channel.send({ content: roleMention, embeds: [embed], files });
   return { ok: true, channelName: 'name' in channel ? String(channel.name) : targetId };
+}
+
+export async function listGuildChannelsAndRoles(): Promise<{
+  channels: Array<{ id: string; name: string; parentName: string }>;
+  roles: Array<{ id: string; name: string }>;
+}> {
+  if (!client || status.state !== 'ready') return { channels: [], roles: [] };
+  const guild = client.guilds.cache.first();
+  if (!guild) return { channels: [], roles: [] };
+
+  const allChannels = await guild.channels.fetch();
+  const channels = [...allChannels.values()]
+    .filter((c): c is NonNullable<typeof c> => Boolean(c && c.isTextBased()))
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      parentName: c.parent?.name ?? '',
+    }))
+    .sort((a, b) => a.parentName.localeCompare(b.parentName, 'tr') || a.name.localeCompare(b.name, 'tr'));
+
+  const allRoles = await guild.roles.fetch();
+  const roles = [...allRoles.values()]
+    .filter((r) => r.id !== guild.id && !r.managed)
+    .map((r) => ({ id: r.id, name: r.name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+
+  return { channels, roles };
+}
+
+export async function autoConfigureSatChannels(): Promise<{
+  ok: boolean;
+  matched: string[];
+  error?: string;
+}> {
+  const { channels, roles } = await listGuildChannelsAndRoles();
+  if (channels.length === 0) {
+    return { ok: false, matched: [], error: 'Bot sunucuda bağlı değil (önce OrkunXL Bot sunucuda olmalı).' };
+  }
+
+  const store = loadStore();
+  const matched: string[] = [];
+  const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+
+  const findCh = (includesAll: string[], preferParent?: string) => {
+    const candidates = channels.filter((c) => {
+      const n = norm(c.name);
+      return includesAll.every((k) => n.includes(k));
+    });
+    if (preferParent) {
+      const pMatch = candidates.find((c) => norm(c.parentName).includes(norm(preferParent)));
+      if (pMatch) return pMatch;
+    }
+    return candidates[0];
+  };
+
+  const slotCh = findCh(['scrim', 'slot'], 'emulator');
+  if (slotCh) { store.channels.slotChannelId = slotCh.id; matched.push(`Slot -> #${slotCh.name}`); }
+
+  const liveCh = findCh(['scrim', 'livescore'], 'emulator');
+  if (liveCh) { store.channels.livescoreChannelId = liveCh.id; matched.push(`LiveScore -> #${liveCh.name}`); }
+
+  const resCh = findCh(['scrim', 'result'], 'emulator');
+  if (resCh) { store.channels.resultChannelId = resCh.id; matched.push(`Result -> #${resCh.name}`); }
+
+  const passCh = findCh(['scrim', 'pass'], 'emulator');
+  if (passCh) { store.channels.passChannelId = passCh.id; matched.push(`ID-Pass -> #${passCh.name}`); }
+
+  // Logo kanallari: OrkunXL > Exon > Bulut + extraLogoChannelIds
+  const logoCandidates = channels.filter((c) => norm(c.name).includes('logo') && norm(c.name).includes('yukle'));
+  const orkunxlLogo = logoCandidates.find((c) => norm(c.parentName).includes('orkunxl'));
+  const exonLogo = logoCandidates.find((c) => norm(c.parentName).includes('exon'));
+  const bulutLogo = logoCandidates.find((c) => norm(c.parentName).includes('bulut'));
+  const primaryLogo = orkunxlLogo ?? exonLogo ?? bulutLogo ?? logoCandidates[0];
+  if (primaryLogo) {
+    store.channels.logoChannelId = primaryLogo.id;
+    matched.push(`Logo -> #${primaryLogo.name} (${primaryLogo.parentName || 'Genel'})`);
+  }
+  store.channels.extraLogoChannelIds = logoCandidates
+    .map((c) => c.id)
+    .filter((id) => id !== primaryLogo?.id);
+  if (store.channels.extraLogoChannelIds.length > 0) {
+    matched.push(`Ek Logo Kanallari -> ${store.channels.extraLogoChannelIds.length} kanal`);
+  }
+
+  const cmdCh = findCh(['komut'], 'orkunxl') ?? findCh(['komut'], 'bulut') ?? findCh(['scrim-bot-kullan'], 'exon');
+  if (cmdCh) { store.channels.commandChannelId = cmdCh.id; matched.push(`Komut -> #${cmdCh.name}`); }
+
+  const slotInCh = findCh(['slot', 'ayarla'], 'orkunxl') ?? findCh(['slot', 'ayarla'], 'bulut');
+  if (slotInCh) { store.channels.slotInputChannelId = slotInCh.id; matched.push(`Slot Giris -> #${slotInCh.name}`); }
+
+  const idPassRole = roles.find((r) => norm(r.name) === 'id pass') ?? roles.find((r) => norm(r.name).includes('id pass'));
+  if (idPassRole) { store.channels.idPassRoleId = idPassRole.id; matched.push(`Rol -> @${idPassRole.name}`); }
+
+  saveStore(store);
+  return { ok: true, matched };
+}
+
+export async function importAllHistoricalLogos(limitPerChannel = 300): Promise<{
+  ok: boolean;
+  totalImported: number;
+  details: string[];
+  error?: string;
+}> {
+  const store = loadStore();
+  const ids = [...new Set([store.channels.logoChannelId, ...(store.channels.extraLogoChannelIds ?? [])].filter(Boolean))] as string[];
+  if (ids.length === 0) {
+    return {
+      ok: false,
+      totalImported: 0,
+      details: [],
+      error: 'Logo kanalı ayarlı değil. Önce "Kanalları Otomatik Bağla" butonuna basın.',
+    };
+  }
+  let totalImported = 0;
+  const details: string[] = [];
+  for (const id of ids) {
+    const r = await importLogosFromChannel(id, limitPerChannel);
+    if (r.ok) {
+      totalImported += r.importedCount;
+      details.push(`#${r.channelName}: ${r.importedCount} logo`);
+    }
+  }
+  return { ok: true, totalImported, details };
 }
 
 export async function importLogosFromChannel(

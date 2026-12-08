@@ -24,8 +24,11 @@ import {
   type StandingsTemplateId,
 } from '../render/table-renderer.js';
 import {
+  autoConfigureSatChannels,
   getBotStatus,
+  importAllHistoricalLogos,
   importLogosFromChannel,
+  listGuildChannelsAndRoles,
   publishRoomToDiscord,
   publishSlotToDiscord,
   publishStandingsToDiscord,
@@ -287,10 +290,9 @@ app.get('/api/render/:template', async (req: Request, res: Response) => {
   try {
     let png: Buffer;
     if (templateParam === 'slot_red' || templateParam === 'slot_red_v2') {
-      const sub = subtitleParam ?? `${snap.store.room.dateText} · ${snap.store.room.startTime} TR`;
       png = await renderSlotListPng(snap.store.slots, {
         template: templateParam as SlotTemplateId,
-        subtitle: sub,
+        subtitle: subtitleParam || undefined,
       });
     } else {
       const validStandings: StandingsTemplateId[] = [
@@ -302,8 +304,7 @@ app.get('/api/render/:template', async (req: Request, res: Response) => {
       const tpl = validStandings.includes(templateParam as StandingsTemplateId)
         ? (templateParam as StandingsTemplateId)
         : 'livescore_purple';
-      const sub = subtitleParam ?? `${snap.store.season} · ${snap.recommendedSubtitle}`;
-      png = await renderStandingsPng(snap.standings, { template: tpl, subtitle: sub });
+      png = await renderStandingsPng(snap.standings, { template: tpl, subtitle: subtitleParam || undefined });
     }
 
     res.setHeader('Content-Type', 'image/png');
@@ -315,6 +316,23 @@ app.get('/api/render/:template', async (req: Request, res: Response) => {
   } catch (err) {
     res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Render hatası' });
   }
+});
+
+app.get('/api/discord/channels', async (_req: Request, res: Response) => {
+  const data = await listGuildChannelsAndRoles();
+  res.json({ ok: true, ...data });
+});
+
+app.post('/api/discord/auto-configure', async (_req: Request, res: Response) => {
+  const result = await autoConfigureSatChannels();
+  if (result.ok) broadcastState();
+  res.status(result.ok ? 200 : 400).json(result);
+});
+
+app.post('/api/discord/import-all-logos', async (_req: Request, res: Response) => {
+  const result = await importAllHistoricalLogos(300);
+  if (result.ok) broadcastState();
+  res.status(result.ok ? 200 : 400).json(result);
 });
 
 app.post('/api/discord/publish-standings', async (req: Request, res: Response) => {
