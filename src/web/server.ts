@@ -48,7 +48,25 @@ const io = new SocketIOServer(server, { cors: { origin: '*' } });
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const okMime = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(
+      (file.mimetype || '').toLowerCase()
+    );
+    const okExt = /\.(png|jpe?g|webp)$/i.test(file.originalname || '');
+    cb(null, okMime || okExt);
+  },
 });
+
+const asyncRoute =
+  (fn: (req: Request, res: Response) => Promise<unknown>) =>
+  (req: Request, res: Response) => {
+    Promise.resolve(fn(req, res)).catch((err) => {
+      console.error('[API Error]', err);
+      if (!res.headersSent) {
+        res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Sunucu hatası' });
+      }
+    });
+  };
 
 app.use(express.json({ limit: '5mb' }));
 app.use(express.static(PUBLIC_DIR));
@@ -85,7 +103,8 @@ function parseQuickText(rawText: string): Array<{ rank: number; teamName: string
 
   const parsed: Array<{ rank: number; teamName: string; kills: number }> = [];
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i].replace(/^#?\d+[\.\)\-:\s]+/, '').trim();
+    // Only strip explicit rank prefixes like "#1 ", "1. ", "1) ", "1: ", "1- " (never "100 THIEVES")
+    const line = lines[i].replace(/^(?:#\d+|\d{1,2}[\.\)\-:])\s*/, '').trim();
     if (!line) continue;
     // Match trailing kill number separated by space, tab, comma, dash or pipe
     const m = line.match(/^(.*?)[\s,;|\-]+(\d{1,3})\s*$/);
@@ -140,7 +159,7 @@ app.post('/api/teams', upload.single('logo'), (req: Request, res: Response) => {
 app.post('/api/teams/bulk', upload.array('logos', 40), (req: Request, res: Response) => {
   const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   if (files.length === 0) {
-    res.status(400).json({ ok: false, error: 'En az 1 logo dosyası seçin.' });
+    res.status(400).json({ ok: false, error: 'En az 1 geçerli resim dosyası (PNG/JPG/WEBP) seçin.' });
     return;
   }
   const added: string[] = [];
@@ -148,23 +167,27 @@ app.post('/api/teams/bulk', upload.array('logos', 40), (req: Request, res: Respo
     const ext = path.extname(f.originalname || '.png') || '.png';
     const teamName = path.basename(f.originalname || 'TAKIM', ext).trim();
     if (!teamName) continue;
-    const team = upsertTeam(teamName, f.buffer, ext);
+    const team = upsertTeam(teamName, f.buffer, ext, true);
     if (team.logoFile) {
       void syncTeamLogoToDiscord(team.name, path.join(LOGOS_DIR, team.logoFile));
     }
     added.push(teamName);
   }
+  const store = loadStore();
+  store.teams.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  saveStore(store);
   res.json({ ok: true, count: added.length, teams: added, state: broadcastState() });
 });
 
-app.post('/api/discord/import-logos', async (req: Request, res: Response) => {
-  const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : undefined;
-  const result = await importLogosFromChannel(channelId || undefined, 300);
-  if (result.ok) {
-    broadcastState();
-  }
-  res.status(result.ok ? 200 : 400).json(result);
-});
+app.post(
+  '/api/discord/import-logos',
+  asyncRoute(async (req: Request, res: Response) => {
+    const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : undefined;
+    const result = await importLogosFromChannel(channelId || undefined, 300);
+    if (result.ok) broadcastState();
+    res.status(result.ok ? 200 : 400).json(result);
+  })
+);
 
 app.delete('/api/teams/:id', (req: Request, res: Response) => {
   const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
@@ -184,6 +207,7 @@ app.put('/api/slots', (req: Request, res: Response) => {
     return;
   }
   store.slots = rawSlots
+    .filter((s): s is { slotNumber: unknown; teamName: unknown } => Boolean(s && typeof s === 'object'))
     .map((s) => ({
       slotNumber: Number(s.slotNumber),
       teamName: String(s.teamName ?? '').trim(),
@@ -217,7 +241,7 @@ app.put('/api/room', (req: Request, res: Response) => {
 app.post('/api/matches/:matchNumber/demo', (req: Request, res: Response) => {
   const matchNumber = parseMatchNumber(req.params.matchNumber);
   if (!matchNumber) {
-    res.status(400).json({ ok: false, error: 'Geçersiz maç numarası (1-12).' });
+    res.status(400).json({ ok: false, error: 'Geçersiz maç numarası (1-20).' });
     return;
   }
   const store = loadStore();
@@ -225,7 +249,11 @@ app.post('/api/matches/:matchNumber/demo', (req: Request, res: Response) => {
   const teams = normalizeMatchTeams(demo.teams);
   const match: MatchRecord = { ...demo, matchNumber, teams };
   store.matches[matchNumber] = match;
-  store.activeTemplate = matchNumber >= 4 ? 'result_red' : 'livescore_purple';
+  if (matchNumber > (store.totalMatches || 4)) store.totalMatches = Math.min(20, matchNumber);
+  const totalMatches = store.totalMatches || 4;
+  if (Object.keys(store.matches).length >= totalMatches && !store.activeTemplate.startsWith('result_')) {
+    store.activeTemplate = 'result_red';
+  }
   saveStore(store);
   res.json({ ok: true, match, warnings: validateMatch(teams), state: broadcastState() });
 });
@@ -255,7 +283,10 @@ app.post('/api/matches/:matchNumber/quick-parse', (req: Request, res: Response) 
   };
   store.matches[matchNumber] = match;
   if (matchNumber > (store.totalMatches || 4)) store.totalMatches = Math.min(20, matchNumber);
-  store.activeTemplate = Object.keys(store.matches).length >= (store.totalMatches || 4) ? 'result_red' : 'livescore_purple';
+  const totalMatches = store.totalMatches || 4;
+  if (Object.keys(store.matches).length >= totalMatches && !store.activeTemplate.startsWith('result_')) {
+    store.activeTemplate = 'result_red';
+  }
   saveStore(store);
   res.json({ ok: true, match, warnings, state: broadcastState() });
 });
@@ -291,7 +322,10 @@ app.put('/api/matches/:matchNumber', (req: Request, res: Response) => {
   };
   store.matches[matchNumber] = match;
   if (matchNumber > (store.totalMatches || 4)) store.totalMatches = Math.min(20, matchNumber);
-  store.activeTemplate = Object.keys(store.matches).length >= (store.totalMatches || 4) ? 'result_red' : 'livescore_purple';
+  const totalMatches = store.totalMatches || 4;
+  if (Object.keys(store.matches).length >= totalMatches && !store.activeTemplate.startsWith('result_')) {
+    store.activeTemplate = 'result_red';
+  }
   saveStore(store);
   res.json({ ok: true, match, warnings, state: broadcastState() });
 });
@@ -324,7 +358,8 @@ app.get('/api/render/:template', async (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'no-store');
     if (req.query.download === '1') {
-      res.setHeader('Content-Disposition', `attachment; filename="SAT_${templateParam}.png"`);
+      const safeName = templateParam.replace(/[^a-z0-9_-]/gi, '');
+      res.setHeader('Content-Disposition', `attachment; filename="SAT_${safeName || 'table'}.png"`);
     }
     res.send(png);
   } catch (err) {
@@ -332,38 +367,38 @@ app.get('/api/render/:template', async (req: Request, res: Response) => {
   }
 });
 
-app.get('/api/discord/channels', async (_req: Request, res: Response) => {
+app.get('/api/discord/channels', asyncRoute(async (_req: Request, res: Response) => {
   const data = await listGuildChannelsAndRoles();
   res.json({ ok: true, ...data });
-});
+}));
 
-app.post('/api/discord/auto-configure', async (_req: Request, res: Response) => {
+app.post('/api/discord/auto-configure', asyncRoute(async (_req: Request, res: Response) => {
   const result = await autoConfigureSatChannels();
   if (result.ok) broadcastState();
   res.status(result.ok ? 200 : 400).json(result);
-});
+}));
 
-app.post('/api/discord/import-all-logos', async (_req: Request, res: Response) => {
-  const result = await importAllHistoricalLogos(300);
+app.post('/api/discord/import-all-logos', asyncRoute(async (_req: Request, res: Response) => {
+  const result = await importAllHistoricalLogos(300, true);
   if (result.ok) broadcastState();
   res.status(result.ok ? 200 : 400).json(result);
-});
+}));
 
-app.post('/api/discord/publish-standings', async (req: Request, res: Response) => {
+app.post('/api/discord/publish-standings', asyncRoute(async (req: Request, res: Response) => {
   const tpl = req.body?.template as StandingsTemplateId | undefined;
   const chId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : undefined;
   const result = await publishStandingsToDiscord(tpl, chId || undefined);
   res.status(result.ok ? 200 : 400).json(result);
-});
+}));
 
-app.post('/api/discord/publish-slot', async (req: Request, res: Response) => {
+app.post('/api/discord/publish-slot', asyncRoute(async (req: Request, res: Response) => {
   const tpl = (req.body?.template as SlotTemplateId | undefined) ?? 'slot_red';
   const chId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : undefined;
   const result = await publishSlotToDiscord(tpl, chId || undefined);
   res.status(result.ok ? 200 : 400).json(result);
-});
+}));
 
-app.post('/api/discord/publish-room', async (req: Request, res: Response) => {
+app.post('/api/discord/publish-room', asyncRoute(async (req: Request, res: Response) => {
   const matchNumber = Number(req.body?.matchNumber) || 1;
   const roomId = String(req.body?.roomId ?? '').trim();
   const chId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : undefined;
@@ -373,7 +408,7 @@ app.post('/api/discord/publish-room', async (req: Request, res: Response) => {
   }
   const result = await publishRoomToDiscord(matchNumber, roomId, chId || undefined);
   res.status(result.ok ? 200 : 400).json(result);
-});
+}));
 
 app.post('/api/reset', (_req: Request, res: Response) => {
   const store = loadStore();

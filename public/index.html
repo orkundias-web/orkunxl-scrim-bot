@@ -441,6 +441,7 @@
     let totalMatches = 4;
     let activeTpl = 'livescore_purple';
     let guildMeta = { channels: [], roles: [] };
+    let lastUpdatedAt = '';
     const PLACEMENT = [15,12,10,8,6,4,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0];
 
     function showToast(msg, isErr = false) {
@@ -453,7 +454,7 @@
     }
 
     function escapeAttr(s) {
-      return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+      return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     }
 
     function switchTab(name, btn) {
@@ -668,8 +669,10 @@
         if (m) slots.push({ slotNumber: Number(m[1]), teamName: m[2].trim() });
         else slots.push({ slotNumber: cursor++, teamName: line });
       }
-      await fetch('/api/slots', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slots }) });
-      await fetch('/api/room', {
+      const r1 = await fetch('/api/slots', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slots }) });
+      const d1 = await r1.json();
+      if (!d1.ok) return showToast(d1.error || 'Slot kaydedilemedi', true);
+      const r2 = await fetch('/api/room', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -678,6 +681,8 @@
           password: document.getElementById('roomPass').value,
         }),
       });
+      const d2 = await r2.json();
+      if (!d2.ok) return showToast(d2.error || 'Oda bilgisi kaydedilemedi', true);
       refreshSlotPreview();
       showToast(`${slots.length} slot kaydedildi!`);
     }
@@ -797,7 +802,9 @@
       navigator.clipboard.writeText(url).then(() => showToast('OBS Overlay linki kopyalandı: ' + url));
     }
 
-    function applyState(state) {
+    function applyState(state, forceRefresh = false) {
+      const changed = forceRefresh || !lastUpdatedAt || state?.updatedAt !== lastUpdatedAt;
+      if (state?.updatedAt) lastUpdatedAt = state.updatedAt;
       appState = state;
       const pill = document.getElementById('botPill');
       if (state.bot?.state === 'ready' && state.bot?.guildCount > 0) {
@@ -836,7 +843,7 @@
         <div class="team-card">
           ${t.logoFile ? `<img src="/logos/${encodeURIComponent(t.logoFile)}" alt="" />` : '<div style="width:38px;height:38px;background:#000;border-radius:7px;"></div>'}
           <div style="flex:1;font-weight:700;font-size:13px;">${escapeAttr(t.name)}</div>
-          <button class="btn btn-sm" onclick="removeTeam('${t.id}')">✕</button>
+          <button class="btn btn-sm" onclick="removeTeam('${escapeAttr(t.id)}')">✕</button>
         </div>
       `).join('');
 
@@ -848,8 +855,13 @@
       document.getElementById('roomStart').value = state.store?.room?.startTime || '';
       document.getElementById('roomPass').value = state.store?.room?.password || '';
 
-      buildMatchTable();
-      refreshPreviews();
+      const editingMatchInput = document.activeElement?.closest('#matchRowsBody');
+      if (!editingMatchInput && changed) {
+        buildMatchTable();
+      }
+      if (changed) {
+        refreshPreviews();
+      }
     }
 
     if (typeof io !== 'undefined' && !window.__noSocketIo) {

@@ -144,7 +144,7 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
         'Google E-Tablo gerektirmez, sonuçları doğrudan **hedef kanallara** yollar ve **Hızlı Reji** paneliyle eşzamanlı çalışır.',
         '',
         `**Kayıtlı Takım / Logo:** ${store.teams.length}`,
-        `**Aktif Slot:** ${store.slots.length} | **Girilen Maç:** ${Object.keys(store.matches).length}/4`,
+        `**Aktif Slot:** ${store.slots.length} | **Girilen Maç:** ${Object.keys(store.matches).length}/${store.totalMatches || 4}`,
         '',
         'Aşağıdaki butonlardan komut kategorisini seçin:',
       ].join('\n')
@@ -229,6 +229,11 @@ export async function publishStandingsToDiscord(
   const png = await renderStandingsPng(standings, { template });
   const roleMention = store.channels.idPassRoleId ? `<@&${store.channels.idPassRoleId}>` : '@ID PASS';
 
+  const extraTop = standings
+    .slice(18, 25)
+    .map((t) => `#${t.position} **${t.teamName}** (${t.totalPoints}P)`)
+    .join(' · ');
+
   let content = '';
   let barFile = 'kirmizi.png';
 
@@ -239,6 +244,7 @@ export async function publishStandingsToDiscord(
     content = [
       `🏆 **${store.title} — FINAL RESULT (${store.room.dateText})**`,
       ...topLines,
+      ...(extraTop ? ['', `📋 **19–25. Sıralar:** ${extraTop}`] : []),
       '',
       'Katılan tüm ekiplere teşekkür ederiz! @everyone',
     ].join('\n');
@@ -251,6 +257,7 @@ export async function publishStandingsToDiscord(
     content = [
       `🟣 **${store.title} — LIVESCORE (${lastNum}. Maç Sonu)**`,
       `🏆 **WİN:** \`${winner}\` | ${roleMention}`,
+      ...(extraTop ? [`📋 **19–25. Sıralar:** ${extraTop}`] : []),
     ].join('\n');
     barFile = template === 'livescore_turquoise' ? 'Turkuaz.png' : 'Mor.png';
   }
@@ -281,6 +288,7 @@ export async function publishRoomToDiscord(
 
   store.room.lastRoomId = roomId;
   saveStore(store);
+  notifyStoreChanged();
 
   const mapsList = store.room.maps.length > 0 ? store.room.maps : ['Erangel', 'Miramar'];
   const mapName = mapsList[(Math.max(1, matchNumber) - 1) % mapsList.length] ?? 'Erangel';
@@ -348,7 +356,12 @@ export async function autoConfigureSatChannels(): Promise<{
 
   const store = loadStore();
   const matched: string[] = [];
-  const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  const norm = (s: string) =>
+    s
+      .normalize('NFKC')
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '');
 
   const findCh = (includesAll: string[], preferParent?: string) => {
     const candidates = channels.filter((c) => {
@@ -425,6 +438,8 @@ export async function syncTeamLogoToDiscord(
   }
 }
 
+let mirrorJobRunning = false;
+
 export async function importAllHistoricalLogos(
   limitPerChannel = 300,
   mirrorToPrimary = true
@@ -432,6 +447,7 @@ export async function importAllHistoricalLogos(
   ok: boolean;
   totalImported: number;
   mirroredCount: number;
+  mirrorQueued: boolean;
   details: string[];
   error?: string;
 }> {
@@ -442,13 +458,30 @@ export async function importAllHistoricalLogos(
       ok: false,
       totalImported: 0,
       mirroredCount: 0,
+      mirrorQueued: false,
       details: [],
       error: 'Logo kanalı ayarlı değil. Önce "Kanalları Otomatik Bağla" butonuna basın.',
     };
   }
   let totalImported = 0;
-  let mirroredCount = 0;
   const details: string[] = [];
+  const teamsToMirror = new Map<string, string>();
+
+  // Check existing team names already posted in primary OrkunXL logo channel to avoid duplicates
+  const existingPrimaryNames = new Set<string>();
+  if (mirrorToPrimary && store.channels.logoChannelId) {
+    try {
+      const pCh = await resolveSendableChannel(store.channels.logoChannelId);
+      if (pCh && 'messages' in pCh) {
+        const recent = await pCh.messages.fetch({ limit: 100 });
+        for (const m of recent.values()) {
+          const line = m.content.split(/\r?\n/)[0]?.trim().toLowerCase();
+          if (line && m.attachments.size > 0) existingPrimaryNames.add(line);
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
   for (const id of ids) {
     const r = await importLogosFromChannel(id, limitPerChannel);
     if (r.ok) {
@@ -456,17 +489,37 @@ export async function importAllHistoricalLogos(
       details.push(`#${r.channelName}: ${r.importedCount} logo`);
       if (mirrorToPrimary && store.channels.logoChannelId && id !== store.channels.logoChannelId) {
         for (const tName of r.importedTeams) {
-          const team = store.teams.find((t) => t.name === tName);
+          if (existingPrimaryNames.has(tName.trim().toLowerCase())) continue;
+          const team = loadStore().teams.find((t) => t.name === tName);
           if (team?.logoFile) {
-            const ok = await syncTeamLogoToDiscord(team.name, path.join(LOGOS_DIR, team.logoFile));
-            if (ok) mirroredCount++;
+            teamsToMirror.set(team.normalizedKey, path.join(LOGOS_DIR, team.logoFile));
           }
         }
       }
     }
   }
+
+  let mirrorQueued = false;
+  if (mirrorToPrimary && teamsToMirror.size > 0 && !mirrorJobRunning) {
+    mirrorQueued = true;
+    mirrorJobRunning = true;
+    void (async () => {
+      try {
+        for (const [normKey, filePath] of teamsToMirror.entries()) {
+          const team = loadStore().teams.find((t) => t.normalizedKey === normKey);
+          if (team) {
+            await syncTeamLogoToDiscord(team.name, filePath);
+            await new Promise((res) => setTimeout(res, 1100));
+          }
+        }
+      } finally {
+        mirrorJobRunning = false;
+      }
+    })();
+  }
+
   notifyStoreChanged();
-  return { ok: true, totalImported, mirroredCount, details };
+  return { ok: true, totalImported, mirroredCount: teamsToMirror.size, mirrorQueued, details };
 }
 
 export async function importLogosFromChannel(
@@ -517,7 +570,7 @@ export async function importLogosFromChannel(
       if (!resp.ok) continue;
       const buf = Buffer.from(await resp.arrayBuffer());
       const ext = path.extname(att.name || '.png') || '.png';
-      const saved = upsertTeam(teamName, buf, ext);
+      const saved = upsertTeam(teamName, buf, ext, true);
       importedTeams.add(saved.name);
       importedCount++;
     } catch {
@@ -525,6 +578,9 @@ export async function importLogosFromChannel(
     }
   }
 
+  const finalStore = loadStore();
+  finalStore.teams.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  saveStore(finalStore);
   notifyStoreChanged();
   return {
     ok: true,
@@ -539,8 +595,9 @@ function hasManagePerm(msg: Message): boolean {
   if (!msg.member) return false;
   return (
     msg.member.permissions.has(PermissionsBitField.Flags.Administrator) ||
+    msg.member.permissions.has(PermissionsBitField.Flags.ManageGuild) ||
     msg.member.permissions.has(PermissionsBitField.Flags.ManageChannels) ||
-    msg.member.permissions.has(PermissionsBitField.Flags.ManageMessages)
+    msg.member.permissions.has(PermissionsBitField.Flags.ManageRoles)
   );
 }
 
@@ -610,6 +667,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
       return;
     }
     saveStore(store);
+    notifyStoreChanged();
     await msg.reply(`✅ **${kind}** kanalı <#${ch.id}> olarak ayarlandı.`);
     return;
   }
@@ -634,6 +692,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     }
     store.channels.idPassRoleId = role.id;
     saveStore(store);
+    notifyStoreChanged();
     await msg.reply(`✅ ID-Pass rolü <@&${role.id}> olarak ayarlandı.`);
     return;
   }
@@ -642,6 +701,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     store.slots = [];
     store.matches = {};
     saveStore(store);
+    notifyStoreChanged();
     await msg.reply('🧹 Aktif slotlar ve maç skorları temizlendi (kayıtlı takım logoları korundu).');
     return;
   }
@@ -654,6 +714,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     }
     store.channels.checkinEmoji = emoji;
     saveStore(store);
+    notifyStoreChanged();
     await msg.reply(`✅ Check-in emojisi ayarlandı: ${emoji}`);
     return;
   }
@@ -666,6 +727,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     }
     store.room.password = pass;
     saveStore(store);
+    notifyStoreChanged();
     await msg.reply(`🔑 Oda şifresi güncellendi: \`${pass}\``);
     return;
   }
@@ -673,13 +735,13 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'oda') {
     const matchNum = Number(args[0]);
     const roomId = args[1];
-    const targetCh = msg.mentions.channels.first()?.id ?? msg.channelId;
-    if (!matchNum || !roomId) {
-      await msg.reply('Kullanım: `.oda <maç_no> <oda_id> [#kanal]`');
+    const targetCh = msg.mentions.channels.first()?.id ?? store.channels.passChannelId ?? msg.channelId;
+    if (!Number.isInteger(matchNum) || matchNum < 1 || matchNum > 20 || !roomId) {
+      await msg.reply('Kullanım: `.oda <maç_no(1-20)> <oda_id> [#kanal]`');
       return;
     }
     const res = await publishRoomToDiscord(matchNum, roomId, targetCh);
-    await msg.reply(res.ok ? `✅ Oda bilgisi gönderildi.` : `❌ ${res.error}`);
+    await msg.reply(res.ok ? `✅ Oda bilgisi <#${targetCh}> kanalına gönderildi.` : `❌ ${res.error}`);
     return;
   }
 
@@ -755,6 +817,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     store.slots = newSlots;
     if (role) store.channels.idPassRoleId = role.id;
     saveStore(store);
+    notifyStoreChanged();
     await msg.reply(
       `✅ Check-in tarandı: **${newSlots.length}** takım slota alındı` +
         (role ? `, **${roleGiven}** kişiye <@&${role.id}> rolü verildi.` : '.')
@@ -768,11 +831,13 @@ async function handleDotCommand(msg: Message): Promise<void> {
       await msg.reply('Kullanım: `.rolal @ID PASS`');
       return;
     }
+    await msg.guild.members.fetch().catch(() => undefined);
     let count = 0;
     for (const member of role.members.values()) {
       try {
         await member.roles.remove(role);
         count++;
+        await new Promise((res) => setTimeout(res, 150));
       } catch { /* ignore */ }
     }
     await msg.reply(`✅ **${role.name}** rolü **${count}** üyeden alındı.`);
@@ -781,8 +846,8 @@ async function handleDotCommand(msg: Message): Promise<void> {
 
   if ((cmd === 'kilitle' || cmd === 'kilitaç' || cmd === 'kilitac') && msg.guild && msg.channel.type === ChannelType.GuildText) {
     const lock = cmd === 'kilitle';
-    await msg.channel.permissionOverwrites.edit(msg.guild.id, { SendMessages: !lock });
-    await msg.reply(lock ? '🔒 Kanal mesajlara kilitlendi.' : '🔓 Kanal mesajlara açıldı.');
+    await msg.channel.permissionOverwrites.edit(msg.guild.id, { SendMessages: lock ? false : null });
+    await msg.reply(lock ? '🔒 Kanal mesajlara kilitlendi.' : '🔓 Kanal mesaj kilidi kaldırıldı.');
   }
 }
 
@@ -827,6 +892,15 @@ export async function startDiscordBot(): Promise<BotStatus> {
   client.on('interactionCreate', async (interaction) => {
     if (!interaction.isButton()) return;
     if (!interaction.customId.startsWith('sat_help:')) return;
+    const memberPerms = interaction.memberPermissions;
+    const isAdmin =
+      memberPerms?.has(PermissionsBitField.Flags.Administrator) ||
+      memberPerms?.has(PermissionsBitField.Flags.ManageGuild) ||
+      memberPerms?.has(PermissionsBitField.Flags.ManageChannels);
+    if (!isAdmin) {
+      await interaction.reply({ content: 'Bu menüyü yalnızca yetkililer kullanabilir.', ephemeral: true }).catch(() => undefined);
+      return;
+    }
     const page = interaction.customId.split(':')[1] as 'genel' | 'scrim' | 'yonetim' | 'kapat';
     if (page === 'kapat') {
       await interaction.message.delete().catch(() => undefined);
@@ -844,12 +918,22 @@ export async function startDiscordBot(): Promise<BotStatus> {
         ...(store.channels.extraLogoChannelIds ?? []),
       ].filter(Boolean);
 
-      // Komutsuz Logo Yükleme: Logo kanallarında takım adı + resim eki
-      if (logoChannels.includes(msg.channelId) && msg.attachments.size > 0) {
+      // Komutsuz Logo Yükleme: Logo kanallarında takım adı + resim eki (. veya ! komutları hariç)
+      if (
+        logoChannels.includes(msg.channelId) &&
+        msg.attachments.size > 0 &&
+        !msg.content.trim().startsWith('.') &&
+        !msg.content.trim().startsWith('!')
+      ) {
         const teamName = msg.content.split(/\r?\n/)[0]?.trim();
-        const att = msg.attachments.find((a) => (a.contentType ?? '').startsWith('image/'));
+        const att = msg.attachments.find(
+          (a) =>
+            ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes((a.contentType ?? '').toLowerCase()) ||
+            /\.(png|jpe?g|webp)$/i.test(a.name ?? '')
+        );
         if (teamName && att) {
           const resp = await fetch(att.url);
+          if (!resp.ok) return;
           const buf = Buffer.from(await resp.arrayBuffer());
           const ext = path.extname(att.name || '.png') || '.png';
           upsertTeam(teamName, buf, ext);

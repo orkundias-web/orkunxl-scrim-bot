@@ -73,7 +73,12 @@ export function createDefaultStore(): ScrimStoreData {
     slots: [],
     matches: {},
     channels: {
+      slotChannelId: '1483158595787821068',
+      livescoreChannelId: '1483158692760387807',
+      resultChannelId: '1483158757147152606',
+      passChannelId: '1577405759090597969',
       logoChannelId: '1579655998983901265',
+      extraLogoChannelIds: ['969977606336282684', '1578020565178912858', '1577403997730644089'],
       slotInputChannelId: '1579656101966909603',
       commandChannelId: '1579656165422399509',
       checkinEmoji: '✅',
@@ -120,19 +125,37 @@ export function saveStore(data?: ScrimStoreData): ScrimStoreData {
   ensureDirs();
   const toSave = data ?? loadStore();
   cachedStore = toSave;
-  fs.writeFileSync(STORE_FILE, JSON.stringify(toSave, null, 2), 'utf8');
+  const tmpFile = `${STORE_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(toSave, null, 2), 'utf8');
+  fs.renameSync(tmpFile, STORE_FILE);
   return toSave;
 }
 
-export function slugifyLogoName(teamName: string): string {
-  const key = normalizeUnicodeSkeleton(teamName);
-  return key || `team_${Date.now()}`;
+function stableTeamKey(teamName: string): string {
+  const skel = normalizeUnicodeSkeleton(teamName);
+  if (skel.length >= 2) return skel;
+  // Fallback deterministic hex key for symbol-only or 1-char team names
+  let hash = 2166136261;
+  for (const ch of teamName.trim().toLowerCase()) {
+    hash ^= ch.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 16777619);
+  }
+  return `u_${(hash >>> 0).toString(16)}`;
 }
 
-export function upsertTeam(teamName: string, logoBuffer?: Buffer, logoExt = '.png'): SavedTeam {
+export function slugifyLogoName(teamName: string): string {
+  return stableTeamKey(teamName);
+}
+
+export function upsertTeam(
+  teamName: string,
+  logoBuffer?: Buffer,
+  logoExt = '.png',
+  deferSave = false
+): SavedTeam {
   const store = loadStore();
   const cleanName = teamName.trim();
-  const key = normalizeUnicodeSkeleton(cleanName);
+  const key = stableTeamKey(cleanName);
   let team = store.teams.find((t) => t.normalizedKey === key);
 
   let logoFile = team?.logoFile;
@@ -159,8 +182,10 @@ export function upsertTeam(teamName: string, logoBuffer?: Buffer, logoExt = '.pn
     };
     store.teams.push(team);
   }
-  store.teams.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
-  saveStore(store);
+  if (!deferSave) {
+    store.teams.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+    saveStore(store);
+  }
   return team;
 }
 
@@ -181,11 +206,18 @@ export function deleteTeam(teamId: string): boolean {
 
 export function findTeamLogoPath(teamName: string): string | undefined {
   const store = loadStore();
-  const key = normalizeUnicodeSkeleton(teamName);
+  const key = stableTeamKey(teamName);
   if (!key) return undefined;
   const match =
     store.teams.find((t) => t.normalizedKey === key) ??
-    store.teams.find((t) => t.normalizedKey.includes(key) || key.includes(t.normalizedKey));
+    (key.length >= 3 && !key.startsWith('u_')
+      ? store.teams.find(
+          (t) =>
+            t.normalizedKey.length >= 3 &&
+            !t.normalizedKey.startsWith('u_') &&
+            (t.normalizedKey.includes(key) || key.includes(t.normalizedKey))
+        )
+      : undefined);
   if (!match?.logoFile) return undefined;
   const full = path.join(LOGOS_DIR, match.logoFile);
   return fs.existsSync(full) ? full : undefined;
@@ -199,16 +231,21 @@ export function getPublicSnapshot(): {
   recommendedSubtitle: string;
 } {
   const store = loadStore();
+  const totalMatches = Math.max(1, store.totalMatches || 4);
   const matchList = Object.values(store.matches).sort((a, b) => a.matchNumber - b.matchNumber);
   const standings = aggregateStandings(matchList);
   const matchCount = matchList.length;
   const recommendedTemplate: TemplateType =
-    matchCount >= 4 ? 'result_red' : store.activeTemplate.startsWith('livescore') ? store.activeTemplate : 'livescore_purple';
+    matchCount >= totalMatches
+      ? 'result_red'
+      : store.activeTemplate.startsWith('livescore')
+        ? store.activeTemplate
+        : 'livescore_purple';
   const recommendedSubtitle =
-    matchCount >= 4
-      ? 'FINAL RESULT · 4 MAÇ TOPLAMI'
+    matchCount >= totalMatches
+      ? `FINAL RESULT · ${totalMatches} MAÇ TOPLAMI`
       : matchCount > 0
-        ? `MATCH ${matchCount} / 4 · CANLI TOPLAM`
+        ? `MATCH ${matchCount} / ${totalMatches} · CANLI TOPLAM`
         : 'HAZIR';
   return {
     store,
