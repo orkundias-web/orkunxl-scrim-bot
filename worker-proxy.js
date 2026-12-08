@@ -25,7 +25,7 @@ export default {
         return new Response(
           JSON.stringify({
             ok: false,
-            error: 'Lokal Reji sunucusuna (tünel) şu an ulaşılamıyor. PC sunucunun açık olduğundan emin olun.',
+            error: 'Reji backend sunucusuna şu an ulaşılamıyor. Lütfen birkaç saniye sonra tekrar deneyin.',
           }),
           { status: 502, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
         );
