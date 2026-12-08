@@ -434,8 +434,8 @@
     <section id="tab-teams" class="panel">
       <div class="card">
         <div class="card-head">
-          <h2 class="card-title">Takım Logoları (Bulut + Exon + OrkunXL Ortak Havuz)</h2>
-          <button class="btn btn-purple" onclick="importAllDiscordLogos()">📥 Bulut, Exon ve OrkunXL Kanallarından Tüm Logoları Çek</button>
+          <h2 class="card-title">Takım Logoları (SAT SCRIM)</h2>
+          <button class="btn btn-purple" onclick="importAllDiscordLogos()">📥 SAT SCRIM Kanalından Tüm Logoları Çek</button>
         </div>
 
         <form id="teamForm" class="actions" onsubmit="submitTeam(event)" style="margin-bottom:12px;">
@@ -981,7 +981,7 @@
     }
 
     async function importAllDiscordLogos() {
-      showToast('Bulut, Exon ve OrkunXL kanalları taranıyor...');
+      showToast('SAT SCRIM logo kanalı taranıyor...');
       const res = await fetch('/api/discord/import-all-logos', { method: 'POST' });
       const data = await res.json();
       if (!data.ok) return showToast(data.error || 'Çekilemedi', true);
