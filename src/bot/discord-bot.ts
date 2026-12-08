@@ -76,10 +76,10 @@ function getBarAttachment(barFile: string): AttachmentBuilder | undefined {
 function diagnoseMissingChannel(label: string, targetId?: string): string {
   const live = getBotStatus();
   if (!client || live.state !== 'ready') {
-    return 'OrkunXL Bot henüz Discord ağında hazır değil.';
+    return 'Sat Organizasyon henüz Discord ağında hazır değil.';
   }
   if (live.guildCount === 0) {
-    return "OrkunXL Bot Discord'a bağlı ama henüz SAT Organization sunucusunun içinde değil! ErensiBOT bot korumasını geçici kapatıp botu sunucuya ekleyin.";
+    return "Sat Organizasyon Discord'a bağlı ama henüz SAT Organization sunucusunun içinde değil! ErensiBOT bot korumasını geçici kapatıp botu sunucuya ekleyin.";
   }
   if (!targetId) {
     return `${label} kanalı seçili değil! '⚙️ Bot Kurulumu' sekmesinden '🪄 SAT Kanallarını Otomatik Bul & Bağla' tuşuna basın.`;
@@ -105,7 +105,7 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
   if (page === 'scrim') {
     return new EmbedBuilder()
       .setColor(0xd92626)
-      .setTitle('🏆 OrkunXL Bot — Scrim & Tablo Komutları (!!)')
+      .setTitle('🏆 Sat Organizasyon — Scrim & Tablo Komutları (!!)')
       .setDescription(
         [
           '**Komutsuz Logo Yükleme:** `#logo-yükleme` kanalına **Takım Adı** yazıp logo görseli ekleyin → otomatik kaydedilir.',
@@ -121,12 +121,12 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
           '`!!sheets` — Bağlı Google Sheets tablosundan verileri çeker ve linki gösterir',
         ].join('\n')
       )
-      .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
+      .setFooter({ text: 'Sat Organizasyon' });
   }
   if (page === 'yonetim') {
     return new EmbedBuilder()
       .setColor(0x8b3dff)
-      .setTitle('🛡️ OrkunXL Bot — Kurulum & Yönetim (!!)')
+      .setTitle('🛡️ Sat Organizasyon — Kurulum & Yönetim (!!)')
       .setDescription(
         [
           '`!!kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal` — Hedef kanalları bağlar',
@@ -137,11 +137,11 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
           '`!!yardım` — Bu interaktif yardım menüsünü açar',
         ].join('\n')
       )
-      .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
+      .setFooter({ text: 'Sat Organizasyon' });
   }
   return new EmbedBuilder()
     .setColor(0xd92626)
-    .setTitle('🦅 OrkunXL Bot — Hızlı Yardım (!!)')
+    .setTitle('🦅 Sat Organizasyon — Hızlı Yardım (!!)')
     .setDescription(
       [
         'Tüm bot komutları **`!!`** ile başlar. **Web Reji**, **OBS Overlay** ve opsiyonel **Google Sheets** ile tam senkron çalışır.',
@@ -152,7 +152,7 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
         'Aşağıdaki butonlardan komut kategorisini seçin:',
       ].join('\n')
     )
-    .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
+    .setFooter({ text: 'Sat Organizasyon' });
 }
 
 function buildHelpButtons(): ActionRowBuilder<ButtonBuilder> {
@@ -347,7 +347,7 @@ export async function autoConfigureSatChannels(): Promise<{
 }> {
   const { channels, roles } = await listGuildChannelsAndRoles();
   if (channels.length === 0) {
-    return { ok: false, matched: [], error: 'Bot sunucuda bağlı değil (önce OrkunXL Bot sunucuda olmalı).' };
+    return { ok: false, matched: [], error: 'Bot sunucuda bağlı değil (önce Sat Organizasyon botu sunucuda olmalı).' };
   }
 
   const store = loadStore();
@@ -623,7 +623,7 @@ export async function refreshCommandGuideMessage(): Promise<{
 
     const embed = new EmbedBuilder()
       .setColor(0xe11d48)
-      .setTitle('📌 OrkunXL Scrim Bot — Güncel !! Komut Rehberi')
+      .setTitle('📌 Sat Organizasyon — Güncel !! Komut Rehberi')
       .setDescription(
         [
           'Tüm Discord komutları artık **`!!`** ön eki ile çalışır (eski `.` komutları devre dışı bırakılmıştır):',
@@ -651,7 +651,7 @@ export async function refreshCommandGuideMessage(): Promise<{
           '• **OBS Overlay (Şifresiz):** https://orkunxl.proje1.workers.dev/overlay.html',
         ].join('\n')
       )
-      .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
+      .setFooter({ text: 'Sat Organizasyon' });
 
     const sent = await channel.send({ embeds: [embed] });
     await sent.pin().catch(() => undefined);
@@ -925,8 +925,19 @@ export async function startDiscordBot(): Promise<BotStatus> {
   });
 
   client.once('clientReady', async () => {
-    if (client?.user && client.user.username !== 'OrkunXL Bot') {
-      await client.user.setUsername('OrkunXL Bot').catch(() => undefined);
+    if (client?.user && client.user.username !== 'Sat Organizasyon') {
+      await client.user.setUsername('Sat Organizasyon').catch((err) => {
+        console.warn('[Sat Organizasyon] Kullanici adi degistirilemedi (Discord limit olabilir):', err?.message || err);
+      });
+    }
+    if (client) {
+      for (const guild of client.guilds.cache.values()) {
+        if (guild.members.me && guild.members.me.nickname !== 'Sat Organizasyon') {
+          await guild.members.me.setNickname('Sat Organizasyon').catch((err) => {
+            console.warn(`[Sat Organizasyon] ${guild.name} sunucu takma adi ayarlanamadi:`, err?.message || err);
+          });
+        }
+      }
     }
     const firstGuild = client?.guilds.cache.first();
     status = {
@@ -935,7 +946,7 @@ export async function startDiscordBot(): Promise<BotStatus> {
       guildCount: client?.guilds.cache.size ?? 0,
       guildName: firstGuild?.name,
     };
-    console.log(`[OrkunXL Bot] Baglandi: ${status.tag} (${status.guildCount} sunucu)`);
+    console.log(`[Sat Organizasyon] Baglandi: ${status.tag} (${status.guildCount} sunucu)`);
     notifyStoreChanged();
   });
 

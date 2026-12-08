@@ -533,7 +533,7 @@ export function buildAppsScriptCode(siteOrigin: string): string {
   const syncSecret = store.sheets.syncSecret;
 
   return `// =========================================================================
-// OrkunXL Bot · SAT Scrim Studio — Google Sheets Çift Yönlü Entegrasyon
+// Sat Organizasyon · SAT Scrim Studio — Google Sheets Çift Yönlü Entegrasyon
 // Bağlı Hesap: ${ownerEmail}
 // Web Reji:   ${siteOrigin}
 // =========================================================================
