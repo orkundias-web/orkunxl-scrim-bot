@@ -208,9 +208,74 @@
       z-index: 999;
       box-shadow: 0 12px 32px rgba(0,0,0,0.5);
     }
+    .login-gate {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+    }
+    .login-card h1 {
+      margin: 14px 0 4px;
+      font-size: 20px;
+      font-weight: 900;
+    }
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .login-error {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(239,68,68,0.14);
+      border: 1px solid rgba(239,68,68,0.4);
+      color: #fca5a5;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .login-hint {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
   </style>
 </head>
 <body>
+  <div id="loginGate" class="login-gate" style="display:none;">
+    <div class="login-card">
+      <div class="logo-pill" style="display:inline-block;">ORKUNXL BOT</div>
+      <h1>SAT Organization · Reji Girişi</h1>
+      <div class="muted">Panele girmek için kullanıcı adı ve şifrenizi yazın. Giriş sonrası yayınlama ve kayıt işlemleri tekrar şifre sormaz.</div>
+      <form id="loginForm" class="login-form" onsubmit="handleLogin(event)">
+        <label class="field">Kullanıcı Adı (ID)
+          <input id="loginUser" type="text" autocomplete="username" placeholder="orkunxl" required />
+        </label>
+        <label class="field">Şifre
+          <input id="loginPass" type="password" autocomplete="current-password" placeholder="Şifreniz" required />
+        </label>
+        <div id="loginError" class="login-error"></div>
+        <button id="loginSubmitBtn" type="submit" class="btn btn-red" style="padding:11px 16px;font-size:14px;">🔐 Panele Giriş Yap</button>
+      </form>
+      <div class="login-hint">OBS Overlay (<code>/overlay.html</code>) yayın için şifre istemez.</div>
+    </div>
+  </div>
+
+  <div id="appShell" style="display:none;">
   <header class="topbar">
     <div class="brand">
       <div class="logo-pill">ORKUNXL BOT</div>
@@ -223,6 +288,7 @@
       <span id="botPill" class="status-dot off">Bot: Bağlanıyor...</span>
       <button class="btn btn-sm" onclick="copyOverlayUrl()">📺 OBS Linki</button>
       <button class="btn btn-sm btn-red" onclick="resetScrim()">🧹 Yeni Scrim</button>
+      <button class="btn btn-sm" id="logoutBtn" onclick="handleLogout()">🚪 Çıkış</button>
     </div>
   </header>
 
@@ -431,6 +497,7 @@
       </div>
     </section>
   </main>
+  </div>
 
   <div id="toast" class="toast"></div>
 
@@ -864,17 +931,143 @@
       }
     }
 
-    if (typeof io !== 'undefined' && !window.__noSocketIo) {
-      const socket = io();
-      socket.on('state:update', (s) => applyState(s));
-    } else {
-      setInterval(() => {
-        if (!document.hidden && !document.activeElement?.matches('input,textarea,select')) {
-          fetch('/api/state').then(r => r.json()).then(applyState).catch(() => {});
-        }
-      }, 4000);
+    let isAuthenticated = false;
+    let socketInstance = null;
+    let pollTimer = null;
+
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const nextInit = { credentials: 'same-origin', ...(init || {}) };
+      const resp = await nativeFetch(input, nextInit);
+      if (
+        resp.status === 401 &&
+        isAuthenticated &&
+        url.includes('/api/') &&
+        !url.includes('/api/auth/')
+      ) {
+        showLoginGate('Oturum süresi doldu, lütfen tekrar giriş yapın.');
+      }
+      return resp;
+    };
+
+    function showLoginGate(msg = '') {
+      isAuthenticated = false;
+      appState = null;
+      lastUpdatedAt = '';
+      if (socketInstance) {
+        try { socketInstance.disconnect(); } catch {}
+        socketInstance = null;
+      }
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      document.getElementById('appShell').style.display = 'none';
+      document.getElementById('loginGate').style.display = 'flex';
+      const errEl = document.getElementById('loginError');
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.style.display = 'block';
+      } else {
+        errEl.textContent = '';
+        errEl.style.display = 'none';
+      }
+      setTimeout(() => {
+        const u = document.getElementById('loginUser');
+        if (u && !u.value) u.focus();
+      }, 30);
     }
-    fetch('/api/state').then(r => r.json()).then(applyState);
+
+    function startAuthenticatedApp(username) {
+      isAuthenticated = true;
+      document.getElementById('loginError').style.display = 'none';
+      document.getElementById('loginGate').style.display = 'none';
+      document.getElementById('appShell').style.display = 'block';
+      if (username) {
+        document.getElementById('logoutBtn').title = `Giriş yapan: ${username}`;
+      }
+
+      if (typeof io !== 'undefined' && !window.__noSocketIo) {
+        if (!socketInstance) {
+          socketInstance = io();
+          socketInstance.on('state:update', (s) => {
+            if (isAuthenticated) applyState(s);
+          });
+        }
+      } else if (!pollTimer) {
+        pollTimer = setInterval(() => {
+          if (isAuthenticated && !document.hidden && !document.activeElement?.matches('input,textarea,select')) {
+            fetch('/api/state')
+              .then(r => (r.ok ? r.json() : null))
+              .then(s => { if (s) applyState(s); })
+              .catch(() => {});
+          }
+        }, 4000);
+      }
+
+      fetch('/api/state')
+        .then(r => (r.ok ? r.json() : null))
+        .then(s => { if (s) applyState(s, true); })
+        .catch(() => {});
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('loginSubmitBtn');
+      const errEl = document.getElementById('loginError');
+      const username = document.getElementById('loginUser').value.trim();
+      const password = document.getElementById('loginPass').value;
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Giriş yapılıyor...';
+      try {
+        const res = await nativeFetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          errEl.textContent = data.error || 'Kullanıcı adı veya şifre hatalı.';
+          errEl.style.display = 'block';
+          return;
+        }
+        document.getElementById('loginPass').value = '';
+        startAuthenticatedApp(data.username || username);
+        showToast('Giriş başarılı! Hoş geldin.');
+      } catch {
+        errEl.textContent = 'Sunucuya ulaşılamadı.';
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔐 Panele Giriş Yap';
+      }
+    }
+
+    async function handleLogout() {
+      try {
+        await nativeFetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      } catch {}
+      showLoginGate('');
+    }
+
+    async function bootAuth() {
+      try {
+        const res = await nativeFetch('/api/auth/me', { credentials: 'same-origin' });
+        const data = await res.json();
+        if (data?.authenticated) {
+          startAuthenticatedApp(data.username);
+        } else {
+          showLoginGate('');
+        }
+      } catch {
+        showLoginGate('Sunucuya bağlanılamadı.');
+      }
+    }
+
+    bootAuth();
   </script>
 </body>
 </html>

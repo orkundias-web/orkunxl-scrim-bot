@@ -47,20 +47,20 @@
 
     if (typeof io !== 'undefined' && !window.__noSocketIo) {
       const socket = io();
-      socket.on('state:update', (s) => updateImage(s?.store?.activeTemplate));
+      socket.on('overlay:update', (s) => updateImage(s?.activeTemplate));
     } else {
       setInterval(() => {
-        fetch('/api/state').then(r => r.json()).then(s => {
+        fetch('/api/overlay/state').then(r => r.json()).then(s => {
           if (s?.updatedAt && s.updatedAt !== lastUpdatedAt) {
             lastUpdatedAt = s.updatedAt;
-            updateImage(s?.store?.activeTemplate);
+            updateImage(s?.activeTemplate);
           }
         }).catch(() => {});
       }, 3000);
     }
-    fetch('/api/state').then(r => r.json()).then(s => {
+    fetch('/api/overlay/state').then(r => r.json()).then(s => {
       lastUpdatedAt = s?.updatedAt || '';
-      updateImage(s?.store?.activeTemplate);
+      updateImage(s?.activeTemplate);
     });
   </script>
 </body>

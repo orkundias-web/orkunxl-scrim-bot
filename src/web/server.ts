@@ -1,8 +1,9 @@
 import 'dotenv/config';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import { Server as SocketIOServer } from 'socket.io';
 import { getDemoMatch } from '../core/demo-match.js';
@@ -40,6 +41,118 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
 const ASSETS_DIR = path.join(PROJECT_ROOT, 'assets');
+
+const SESSION_COOKIE = 'sat_session';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 10;
+const ADMIN_USER = (process.env.ADMIN_USER || 'orkunxl').trim();
+const ADMIN_PASS = (process.env.ADMIN_PASS || '').trim();
+const AUTH_SECRET = (process.env.AUTH_SECRET || randomBytes(32).toString('hex')).trim();
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function safeEqual(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
+
+function parseCookies(header?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const rawVal = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+function signSessionToken(username: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ u: username, exp: Date.now() + SESSION_TTL_MS }),
+    'utf8'
+  ).toString('base64url');
+  const sig = createHmac('sha256', AUTH_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifySessionToken(token?: string): { username: string } | null {
+  if (!token) return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, sig] = parts;
+  if (!payloadB64 || !sig) return null;
+  const expectedSig = createHmac('sha256', AUTH_SECRET).update(payloadB64).digest('base64url');
+  if (!safeEqual(sig, expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      u?: unknown;
+      exp?: unknown;
+    };
+    if (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
+    if (typeof parsed.u !== 'string' || !safeEqual(parsed.u, ADMIN_USER)) return null;
+    return { username: ADMIN_USER };
+  } catch {
+    return null;
+  }
+}
+
+function getAuthenticatedUser(cookieHeader?: string): string | null {
+  const cookies = parseCookies(cookieHeader);
+  return verifySessionToken(cookies[SESSION_COOKIE])?.username ?? null;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  return (
+    req.secure ||
+    String(req.headers['x-forwarded-proto'] || '')
+      .toLowerCase()
+      .includes('https')
+  );
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const attrs = [
+    `${SESSION_COOKIE}=${token}`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  ];
+  if (isHttpsRequest(req)) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const attrs = [`${SESSION_COOKIE}=`, 'HttpOnly', 'SameSite=Lax', 'Path=/', 'Max-Age=0'];
+  if (isHttpsRequest(req)) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function getClientKey(req: Request): string {
+  const cfIp = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (cfIp) return cfIp;
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',')[0]?.trim();
+  if (xff) return xff;
+  return req.ip || 'unknown';
+}
+
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const user = getAuthenticatedUser(req.headers.cookie);
+  if (!user) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(401).json({ ok: false, error: 'Oturum gerekli. Lütfen giriş yapın.' });
+    return;
+  }
+  next();
+}
 
 const app = express();
 const server = http.createServer(app);
@@ -84,9 +197,20 @@ function buildFullState() {
 
 function broadcastState() {
   const state = buildFullState();
-  io.emit('state:update', state);
+  io.to('admin').emit('state:update', state);
+  io.to('overlay').emit('overlay:update', {
+    activeTemplate: state.store.activeTemplate,
+    updatedAt: state.updatedAt,
+  });
   return state;
 }
+
+io.on('connection', (socket) => {
+  socket.join('overlay');
+  if (getAuthenticatedUser(socket.handshake.headers.cookie)) {
+    socket.join('admin');
+  }
+});
 
 function parseMatchNumber(raw: string | string[] | undefined): number | null {
   const val = Array.isArray(raw) ? raw[0] : raw;
@@ -119,7 +243,109 @@ function parseQuickText(rawText: string): Array<{ rank: number; teamName: string
   return parsed.slice(0, 25);
 }
 
+app.get('/api/auth/me', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = getAuthenticatedUser(req.headers.cookie);
+  res.json({ ok: true, authenticated: Boolean(user), username: user || undefined });
+});
+
+app.post('/api/auth/login', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const now = Date.now();
+  for (const [k, v] of loginAttempts) {
+    if (v.resetAt <= now) loginAttempts.delete(k);
+  }
+  const clientKey = getClientKey(req);
+  const entry = loginAttempts.get(clientKey);
+  if (entry && entry.resetAt > now && entry.count >= LOGIN_MAX_ATTEMPTS) {
+    res.status(429).json({
+      ok: false,
+      error: 'Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.',
+    });
+    return;
+  }
+
+  if (!ADMIN_PASS) {
+    res.status(503).json({
+      ok: false,
+      error: 'Sunucuda giriş şifresi yapılandırılmamış (.env ADMIN_PASS eksik).',
+    });
+    return;
+  }
+
+  const username = String(req.body?.username ?? '').trim();
+  const password = String(req.body?.password ?? '');
+  if (!safeEqual(username, ADMIN_USER) || !safeEqual(password, ADMIN_PASS)) {
+    const nextCount = entry && entry.resetAt > now ? entry.count + 1 : 1;
+    const resetAt = entry && entry.resetAt > now ? entry.resetAt : now + LOGIN_WINDOW_MS;
+    loginAttempts.set(clientKey, { count: nextCount, resetAt });
+    res.status(401).json({ ok: false, error: 'Kullanıcı adı veya şifre hatalı.' });
+    return;
+  }
+
+  loginAttempts.delete(clientKey);
+  const token = signSessionToken(ADMIN_USER);
+  setSessionCookie(req, res, token);
+  res.json({ ok: true, username: ADMIN_USER });
+});
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  clearSessionCookie(req, res);
+  res.json({ ok: true });
+});
+
+app.get('/api/overlay/state', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const snap = getPublicSnapshot();
+  res.json({
+    ok: true,
+    activeTemplate: snap.store.activeTemplate,
+    updatedAt: new Date().toISOString(),
+  });
+});
+
+app.get('/api/render/:template', async (req: Request, res: Response) => {
+  const templateParam = String(req.params.template ?? 'livescore_purple') as TemplateType;
+  const snap = getPublicSnapshot();
+  const subtitleParam = typeof req.query.subtitle === 'string' ? req.query.subtitle : undefined;
+
+  try {
+    let png: Buffer;
+    if (templateParam === 'slot_red' || templateParam === 'slot_red_v2') {
+      png = await renderSlotListPng(snap.store.slots, {
+        template: templateParam as SlotTemplateId,
+        subtitle: subtitleParam || undefined,
+      });
+    } else {
+      const validStandings: StandingsTemplateId[] = [
+        'livescore_purple',
+        'livescore_turquoise',
+        'result_red',
+        'result_red_v2',
+      ];
+      const tpl = validStandings.includes(templateParam as StandingsTemplateId)
+        ? (templateParam as StandingsTemplateId)
+        : 'livescore_purple';
+      png = await renderStandingsPng(snap.standings, { template: tpl, subtitle: subtitleParam || undefined });
+    }
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.query.download === '1') {
+      const safeName = templateParam.replace(/[^a-z0-9_-]/gi, '');
+      res.setHeader('Content-Disposition', `attachment; filename="SAT_${safeName || 'table'}.png"`);
+    }
+    res.send(png);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Render hatası' });
+  }
+});
+
+app.use('/api', requireAuth);
+
 app.get('/api/state', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   res.json(buildFullState());
 });
 
@@ -330,42 +556,7 @@ app.put('/api/matches/:matchNumber', (req: Request, res: Response) => {
   res.json({ ok: true, match, warnings, state: broadcastState() });
 });
 
-app.get('/api/render/:template', async (req: Request, res: Response) => {
-  const templateParam = String(req.params.template ?? 'livescore_purple') as TemplateType;
-  const snap = getPublicSnapshot();
-  const subtitleParam = typeof req.query.subtitle === 'string' ? req.query.subtitle : undefined;
-
-  try {
-    let png: Buffer;
-    if (templateParam === 'slot_red' || templateParam === 'slot_red_v2') {
-      png = await renderSlotListPng(snap.store.slots, {
-        template: templateParam as SlotTemplateId,
-        subtitle: subtitleParam || undefined,
-      });
-    } else {
-      const validStandings: StandingsTemplateId[] = [
-        'livescore_purple',
-        'livescore_turquoise',
-        'result_red',
-        'result_red_v2',
-      ];
-      const tpl = validStandings.includes(templateParam as StandingsTemplateId)
-        ? (templateParam as StandingsTemplateId)
-        : 'livescore_purple';
-      png = await renderStandingsPng(snap.standings, { template: tpl, subtitle: subtitleParam || undefined });
-    }
-
-    res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Cache-Control', 'no-store');
-    if (req.query.download === '1') {
-      const safeName = templateParam.replace(/[^a-z0-9_-]/gi, '');
-      res.setHeader('Content-Disposition', `attachment; filename="SAT_${safeName || 'table'}.png"`);
-    }
-    res.send(png);
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Render hatası' });
-  }
-});
+// Render endpoint moved above requireAuth so OBS Overlay stays password-free.
 
 app.get('/api/discord/channels', asyncRoute(async (_req: Request, res: Response) => {
   const data = await listGuildChannelsAndRoles();
@@ -418,6 +609,10 @@ app.post('/api/reset', (_req: Request, res: Response) => {
   saveStore(store);
   res.json({ ok: true, state: broadcastState() });
 });
+
+if (!ADMIN_PASS) {
+  console.warn('[AUTH] UYARI: .env icinde ADMIN_PASS tanimli degil, giris kapali.');
+}
 
 loadStore();
 setOnStoreChanged(() => broadcastState());
