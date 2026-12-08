@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAT Hızlı Reji — Scrim & Turnuva Stüdyosu</title>
+  <style>
+    :root {
+      --bg: #0c0d12;
+      --card: #151720;
+      --card2: #1c1f2b;
+      --border: #2a2e3f;
+      --red: #e02424;
+      --red-hover: #c81e1e;
+      --purple: #8b3dff;
+      --teal: #14b8a6;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 22px;
+      background: #11131b;
+      border-bottom: 2px solid var(--red);
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      background: var(--red);
+      color: #fff;
+      font-weight: 900;
+      padding: 6px 12px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+    }
+    .bot-pill {
+      font-size: 13px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+    }
+    .bot-pill.ok { border-color: var(--green); color: #6ee7b7; }
+    .bot-pill.off { border-color: #f59e0b; color: #fcd34d; }
+    .nav-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 12px 22px;
+      background: #101219;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .tab-btn.active { background: var(--red); border-color: var(--red); color: #fff; }
+    main { padding: 18px 22px; max-width: 1520px; margin: 0 auto; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid-2 { display: grid; grid-template-columns: 1.05fr 1fr; gap: 18px; }
+    @media (max-width: 1050px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn {
+      background: var(--card2);
+      color: #fff;
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .btn:hover { filter: brightness(1.15); }
+    .btn-red { background: var(--red); border-color: var(--red); }
+    .btn-purple { background: var(--purple); border-color: var(--purple); }
+    .btn-green { background: #059669; border-color: #059669; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .match-pills { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .match-pill {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .match-pill.active { background: var(--red); border-color: var(--red); }
+    .match-pill.done::after { content: ' ✓'; color: #6ee7b7; }
+    input, select, textarea {
+      background: #0d0f16;
+      color: #fff;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 14px;
+    }
+    input:focus, textarea:focus { outline: none; border-color: var(--red); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 6px 6px; border-bottom: 1px solid #222636; text-align: left; }
+    th { color: var(--muted); font-weight: 700; font-size: 12px; }
+    .num-col { width: 70px; text-align: center; }
+    .rank-col { width: 46px; font-weight: 800; color: #fca5a5; }
+    .preview-box {
+      width: 100%;
+      aspect-ratio: 16/9;
+      background: #090a0f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-box img { width: 100%; height: 100%; object-fit: contain; }
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #1f2937;
+      border-left: 4px solid var(--green);
+      padding: 12px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      display: none;
+      z-index: 999;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.45);
+    }
+    .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+    .team-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--card2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .team-chip img { width: 38px; height: 38px; object-fit: contain; background: #000; border-radius: 6px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">SAT HIZLI REJİ</div>
+      <div>
+        <div style="font-weight:800;font-size:15px;">SAT Organization · Exon 2.0</div>
+        <div class="muted">15 saniyede skor gir → Kırmızı Result / Mor LiveScore & OBS hazır</div>
+      </div>
+    </div>
+    <div class="row-actions">
+      <span id="botPill" class="bot-pill off">Discord Bot: Kontrol ediliyor...</span>
+      <button class="btn" onclick="copyOverlayUrl()">📺 OBS Linkini Kopyala</button>
+      <button class="btn btn-red" onclick="resetScrim()">🧹 Yeni Scrim (Sıfırla)</button>
+    </div>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="tab-btn active" data-tab="matches" onclick="switchTab('matches', this)">⚡ 1. Hızlı Maç Girişi</button>
+    <button class="tab-btn" data-tab="slots" onclick="switchTab('slots', this)">📋 2. Slot & Oda (ID/Pass)</button>
+    <button class="tab-btn" data-tab="teams" onclick="switchTab('teams', this)">🛡️ 3. Takımlar & Logolar</button>
+    <button class="tab-btn" data-tab="settings" onclick="switchTab('settings', this)">⚙️ 4. Bot & Kanal Ayarları</button>
+  </nav>
+
+  <main>
+    <datalist id="teamSuggestions"></datalist>
+
+    <!-- TAB 1: HIZLI MAÇ GİRİŞİ -->
+    <section id="tab-matches" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>
+            <span>Maç Skor Girişi</span>
+            <span class="row-actions">
+              <button class="btn btn-sm" onclick="toggleQuickPaste()">📋 Metin Yapıştır (1 sn)</button>
+              <button class="btn btn-sm btn-purple" onclick="loadDemoMatch()">🧪 Örnek Maç Doldur</button>
+            </span>
+          </h2>
+
+          <div class="match-pills" id="matchPills">
+            <button class="match-pill active" data-m="1" onclick="selectMatch(1)">1. Maç (LiveScore)</button>
+            <button class="match-pill" data-m="2" onclick="selectMatch(2)">2. Maç (2 Maç Toplam)</button>
+            <button class="match-pill" data-m="3" onclick="selectMatch(3)">3. Maç (3 Maç Toplam)</button>
+            <button class="match-pill" data-m="4" onclick="selectMatch(4)">4. Maç (Final Result)</button>
+          </div>
+
+          <div id="quickPasteBox" style="display:none;margin-bottom:12px;padding:10px;background:#0e1018;border:1px solid var(--border);border-radius:8px;">
+            <div class="muted" style="margin-bottom:6px;">Sırayla alt alta <b>TAKIM_ADI KİLL</b> yapıştırın (Örn: <code>NEVER 10</code>, <code>HACK 1</code>):</div>
+            <textarea id="quickPasteText" rows="6" style="width:100%;" placeholder="NEVER 10&#10;HACK 1&#10;FBI 10"></textarea>
+            <div class="row-actions" style="margin-top:8px;">
+              <button class="btn btn-green btn-sm" onclick="applyQuickPaste()">⚡ Tabloya İşle & Hesapla</button>
+              <button class="btn btn-sm" onclick="toggleQuickPaste()">Kapat</button>
+            </div>
+          </div>
+
+          <div class="row-actions" style="margin-bottom:10px;">
+            <label style="font-size:13px;">Harita:
+              <select id="matchMap">
+                <option value="Erangel">Erangel</option>
+                <option value="Miramar">Miramar</option>
+                <option value="Sanhok">Sanhok</option>
+                <option value="Rondo">Rondo</option>
+              </select>
+            </label>
+            <span class="muted">Enter ile alt satıra hızlı geç · Sıra puanı otomatik hesaplanır</span>
+          </div>
+
+          <div style="max-height:460px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th class="rank-col">Sıra</th>
+                  <th>Takım Adı</th>
+                  <th class="num-col">Kill</th>
+                  <th class="num-col">Sıra P.</th>
+                  <th class="num-col">Toplam</th>
+                </tr>
+              </thead>
+              <tbody id="matchRowsBody"></tbody>
+            </table>
+          </div>
+
+          <div class="row-actions" style="margin-top:12px;">
+            <button class="btn btn-red" style="flex:1;" onclick="saveActiveMatch()">💾 Kaydet & Canlı Tabloyu Güncelle</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Canlı Tablo Önizleme (1920×1080)</span>
+            <select id="templateSelect" onchange="changeTemplate()">
+              <option value="livescore_purple">🟣 LiveScore (Mor)</option>
+              <option value="livescore_turquoise">🔵 LiveScore (Turkuaz)</option>
+              <option value="result_red">🔴 Final Result (Kırmızı + Logolu)</option>
+              <option value="result_red_v2">🔴 Final Result (Kırmızı Logosuz)</option>
+            </select>
+          </h2>
+          <div class="preview-box">
+            <img id="standingsPreview" src="/api/render/livescore_purple" alt="LiveScore/Result Önizleme" />
+          </div>
+          <div class="row-actions" style="margin-top:12px;">
+            <button class="btn btn-green" onclick="downloadActivePng()">📥 PNG İndir</button>
+            <button class="btn btn-red" style="flex:1;" onclick="publishStandingsDiscord()">🚀 Discord Kanalına Yayınla (Çubuk + Metinle)</button>
+          </div>
+
+          <h3 style="margin:16px 0 8px;font-size:14px;">Kümülatif Genel Sıralama (İlk 18)</h3>
+          <div style="max-height:230px;overflow-y:auto;">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Takım</th><th>WWCD</th><th>Kill</th><th>Sıra</th><th>Toplam</th></tr>
+              </thead>
+              <tbody id="standingsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SLOT & ODA -->
+    <section id="tab-slots" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>📋 Slot Listesi (#3–#22 Görsel, Ek Slotlar Metin)</h2>
+          <p class="muted">Alt alta takımları yazın veya yapıştırın (Her satır sırayla Slot #3'ten başlar; ya da <code>2: YAYINCI</code>, <code>3: SAT</code> şeklinde numara yazın).</p>
+          <textarea id="slotsBulkText" rows="13" style="width:100%;" placeholder="SAT ESPORTS&#10;NEVER&#10;HACK&#10;FURY"></textarea>
+          <div class="field-grid" style="margin-top:10px;">
+            <label class="field">Tarih <input id="roomDate" placeholder="08.12.2026" /></label>
+            <label class="field">Saat (TR) <input id="roomStart" placeholder="20:30" /></label>
+            <label class="field">Şifre <input id="roomPass" placeholder="SAT" /></label>
+          </div>
+          <div class="row-actions" style="margin-top:12px;">
+            <button class="btn btn-red" onclick="saveSlotsAndRoom()">💾 Slot & Bilgileri Kaydet</button>
+            <button class="btn btn-green" onclick="publishSlotDiscord('slot_red')">🚀 Slot PNG Discord'a At</button>
+            <button class="btn" onclick="downloadSlotPng()">📥 Slot PNG İndir</button>
+          </div>
+
+          <hr style="border-color:var(--border);margin:18px 0;" />
+          <h2>🔑 Hızlı Oda (ID/Pass) Gönder</h2>
+          <div class="row-actions">
+            <select id="roomMatchNo">
+              <option value="1">1. Maç</option>
+              <option value="2">2. Maç</option>
+              <option value="3">3. Maç</option>
+              <option value="4">4. Maç</option>
+            </select>
+            <input id="roomIdInput" placeholder="Oda ID (örn: 4829104)" style="flex:1;" />
+            <button class="btn btn-purple" onclick="publishRoomDiscord()">📢 Oda Bilgisi At</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Slot Görseli Önizleme (Kırmızı Slot)</h2>
+          <div class="preview-box">
+            <img id="slotPreview" src="/api/render/slot_red" alt="Slot Önizleme" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TAKIMLAR & LOGOLAR -->
+    <section id="tab-teams" class="tab-panel">
+      <div class="card">
+        <h2>🛡️ Kayıtlı Takımlar & Logolar (Kırmızı Result & Slot Kutularına Otomatik Basılır)</h2>
+        <form id="teamForm" class="row-actions" onsubmit="submitTeam(event)" style="margin-bottom:12px;">
+          <input id="teamNameInput" placeholder="Takım Adı (örn: SAT ESPORTS)" required style="min-width:240px;" />
+          <input id="teamLogoInput" type="file" accept="image/*" />
+          <button class="btn btn-red" type="submit">➕ Takım / Logo Kaydet</button>
+        </form>
+        <p class="muted">İpucu: Discord'da <code>#logo-yükleme</code> kanalına <b>Takım Adı</b> yazıp resim atan takımlar da buraya otomatik düşer.</p>
+        <div id="teamsList" class="team-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BOT & KANAL AYARLARI -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <h2>⚙️ Discord Kanal ID'leri & OBS Browser Source</h2>
+        <p class="muted">Discord'da kanala sağ tıklayıp <b>Kanal ID'sini Kopyala</b> diyebilir ya da doğrudan Discord'dan <code>.kanal-ayarla slot #kanal</code> komutunu kullanabilirsiniz.</p>
+        <div class="field-grid" style="margin-top:12px;">
+          <label class="field">Scrim Başlığı <input id="cfgTitle" /></label>
+          <label class="field">Sezon Etiketi <input id="cfgSeason" /></label>
+          <label class="field">Slot Kanal ID <input id="cfgSlotCh" placeholder="123456789..." /></label>
+          <label class="field">LiveScore Kanal ID <input id="cfgLiveCh" placeholder="123456789..." /></label>
+          <label class="field">Result Kanal ID <input id="cfgResultCh" placeholder="123456789..." /></label>
+          <label class="field">ID-Pass Kanal ID <input id="cfgPassCh" placeholder="123456789..." /></label>
+          <label class="field">Logo Yükleme Kanal ID <input id="cfgLogoCh" placeholder="123456789..." /></label>
+          <label class="field">@ID PASS Rol ID <input id="cfgRoleId" placeholder="123456789..." /></label>
+        </div>
+        <div class="row-actions" style="margin-top:14px;">
+          <button class="btn btn-red" onclick="saveChannelSettings()">💾 Ayarları Kaydet</button>
+          <a class="btn btn-purple" href="/overlay.html" target="_blank" style="text-decoration:none;">📺 OBS Overlay Sayfasını Aç</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let appState = null;
+    let activeMatch = 1;
+    const PLACEMENT = [15,12,10,8,6,4,2,1,1,1,1,1,0,0,0,0,0,0,0,0];
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.borderLeftColor = isErr ? '#ef4444' : '#10b981';
+      el.style.display = 'block';
+      clearTimeout(window.__tTimer);
+      window.__tTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'slots') refreshSlotPreview();
+    }
+
+    function buildMatchTable() {
+      const tbody = document.getElementById('matchRowsBody');
+      tbody.innerHTML = '';
+      const matchData = appState?.store?.matches?.[activeMatch];
+      const byRank = new Map((matchData?.teams || []).map(t => [t.rank, t]));
+      if (matchData?.mapName) document.getElementById('matchMap').value = matchData.mapName;
+
+      for (let r = 1; r <= 18; r++) {
+        const existing = byRank.get(r);
+        const placeP = PLACEMENT[r - 1] ?? 0;
+        const kills = existing?.kills ?? 0;
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="rank-col">#${r}</td>
+          <td><input type="text" list="teamSuggestions" class="team-in" data-rank="${r}" value="${escapeAttr(existing?.teamName || '')}" placeholder="Takım #${r}" style="width:100%;" /></td>
+          <td class="num-col"><input type="number" min="0" max="99" class="kill-in" data-rank="${r}" value="${existing ? kills : ''}" placeholder="0" style="width:64px;text-align:center;" /></td>
+          <td class="num-col">${placeP}</td>
+          <td class="num-col tot-cell" data-rank="${r}" style="font-weight:800;">${existing ? placeP + kills : placeP}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      tbody.querySelectorAll('.kill-in').forEach(inp => {
+        inp.addEventListener('input', (e) => {
+          const r = Number(e.target.dataset.rank);
+          const k = Math.max(0, Number(e.target.value) || 0);
+          const p = PLACEMENT[r - 1] ?? 0;
+          tbody.querySelector(`.tot-cell[data-rank="${r}"]`).textContent = String(p + k);
+        });
+      });
+
+      tbody.querySelectorAll('input').forEach((inp, idx, all) => {
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const next = all[idx + 1];
+            if (next) next.focus();
+          }
+        });
+      });
+    }
+
+    function escapeAttr(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+    }
+
+    function selectMatch(m) {
+      activeMatch = m;
+      document.querySelectorAll('.match-pill').forEach(p => {
+        p.classList.toggle('active', Number(p.dataset.m) === m);
+      });
+      buildMatchTable();
+    }
+
+    async function saveActiveMatch() {
+      const teams = [];
+      for (let r = 1; r <= 18; r++) {
+        const name = document.querySelector(`.team-in[data-rank="${r}"]`).value.trim();
+        const kills = Number(document.querySelector(`.kill-in[data-rank="${r}"]`).value) || 0;
+        if (name) teams.push({ rank: r, teamName: name, kills });
+      }
+      if (teams.length === 0) return showToast('En az 1 takım girin.', true);
+      const mapName = document.getElementById('matchMap').value;
+      const res = await fetch(`/api/matches/${activeMatch}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mapName, teams }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Hata', true);
+      applyState(data.state);
+      showToast(`${activeMatch}. Maç kaydedildi & LiveScore güncellendi!`);
+    }
+
+    async function loadDemoMatch() {
+      const res = await fetch(`/api/matches/${activeMatch}/demo`, { method: 'POST' });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Hata', true);
+      applyState(data.state);
+      showToast(`${activeMatch}. Maç için örnek veriler yüklendi!`);
+    }
+
+    function toggleQuickPaste() {
+      const box = document.getElementById('quickPasteBox');
+      box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    }
+
+    async function applyQuickPaste() {
+      const text = document.getElementById('quickPasteText').value;
+      const mapName = document.getElementById('matchMap').value;
+      const res = await fetch(`/api/matches/${activeMatch}/quick-parse`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, mapName }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Ayrıştırma hatası', true);
+      document.getElementById('quickPasteBox').style.display = 'none';
+      applyState(data.state);
+      showToast(`${activeMatch}. Maç tek tıkla işlendi!`);
+    }
+
+    function refreshPreviews() {
+      const tpl = document.getElementById('templateSelect').value;
+      document.getElementById('standingsPreview').src = `/api/render/${tpl}?t=${Date.now()}`;
+    }
+
+    function refreshSlotPreview() {
+      document.getElementById('slotPreview').src = `/api/render/slot_red?t=${Date.now()}`;
+    }
+
+    async function changeTemplate() {
+      const activeTemplate = document.getElementById('templateSelect').value;
+      await fetch('/api/session', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activeTemplate }),
+      });
+      refreshPreviews();
+    }
+
+    function downloadActivePng() {
+      const tpl = document.getElementById('templateSelect').value;
+      window.open(`/api/render/${tpl}?download=1`, '_blank');
+    }
+
+    function downloadSlotPng() {
+      window.open('/api/render/slot_red?download=1', '_blank');
+    }
+
+    async function publishStandingsDiscord() {
+      const template = document.getElementById('templateSelect').value;
+      const res = await fetch('/api/discord/publish-standings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Gönderilemedi', true);
+      showToast(`Discord'a yayınlandı (#${data.channelName})!`);
+    }
+
+    async function publishSlotDiscord(template) {
+      const res = await fetch('/api/discord/publish-slot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ template }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Gönderilemedi', true);
+      showToast(`Slot görseli Discord'a atıldı (#${data.channelName})!`);
+    }
+
+    async function publishRoomDiscord() {
+      const matchNumber = Number(document.getElementById('roomMatchNo').value);
+      const roomId = document.getElementById('roomIdInput').value.trim();
+      const res = await fetch('/api/discord/publish-room', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matchNumber, roomId }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Gönderilemedi', true);
+      showToast(`Oda bilgisi Discord'a atıldı!`);
+    }
+
+    async function saveSlotsAndRoom() {
+      const lines = document.getElementById('slotsBulkText').value.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let cursor = 3;
+      const slots = [];
+      for (const line of lines) {
+        const m = line.match(/^(\d{1,2})\s*[:\-\.\)]\s*(.+)$/);
+        if (m) {
+          slots.push({ slotNumber: Number(m[1]), teamName: m[2].trim() });
+        } else {
+          slots.push({ slotNumber: cursor++, teamName: line });
+        }
+      }
+      await fetch('/api/slots', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slots }),
+      });
+      await fetch('/api/room', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dateText: document.getElementById('roomDate').value,
+          startTime: document.getElementById('roomStart').value,
+          password: document.getElementById('roomPass').value,
+        }),
+      });
+      refreshSlotPreview();
+      showToast(`${slots.length} slot ve oda bilgisi kaydedildi!`);
+    }
+
+    async function submitTeam(e) {
+      e.preventDefault();
+      const fd = new FormData();
+      fd.append('name', document.getElementById('teamNameInput').value.trim());
+      const file = document.getElementById('teamLogoInput').files[0];
+      if (file) fd.append('logo', file);
+      const res = await fetch('/api/teams', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Hata', true);
+      document.getElementById('teamForm').reset();
+      applyState(data.state);
+      showToast(`Takım kaydedildi: ${data.team.name}`);
+    }
+
+    async function removeTeam(id) {
+      const res = await fetch(`/api/teams/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.ok) {
+        applyState(data.state);
+        showToast('Takım silindi.');
+      }
+    }
+
+    async function saveChannelSettings() {
+      const payload = {
+        title: document.getElementById('cfgTitle').value,
+        season: document.getElementById('cfgSeason').value,
+        channels: {
+          slotChannelId: document.getElementById('cfgSlotCh').value.trim() || undefined,
+          livescoreChannelId: document.getElementById('cfgLiveCh').value.trim() || undefined,
+          resultChannelId: document.getElementById('cfgResultCh').value.trim() || undefined,
+          passChannelId: document.getElementById('cfgPassCh').value.trim() || undefined,
+          logoChannelId: document.getElementById('cfgLogoCh').value.trim() || undefined,
+          idPassRoleId: document.getElementById('cfgRoleId').value.trim() || undefined,
+        },
+      };
+      const res = await fetch('/api/session', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        applyState(data.state);
+        showToast('Bot ve kanal ayarları kaydedildi!');
+      }
+    }
+
+    async function resetScrim() {
+      if (!confirm('Aktif maç ve slot listesi sıfırlansın mı? (Takım logoları korunur)')) return;
+      const res = await fetch('/api/reset', { method: 'POST' });
+      const data = await res.json();
+      applyState(data.state);
+      showToast('Yeni scrim için sıfırlandı.');
+    }
+
+    function copyOverlayUrl() {
+      const url = `${location.origin}/overlay.html`;
+      navigator.clipboard.writeText(url).then(() => showToast('OBS Overlay linki kopyalandı: ' + url));
+    }
+
+    function applyState(state) {
+      appState = state;
+      const botPill = document.getElementById('botPill');
+      if (state.bot?.state === 'ready') {
+        botPill.className = 'bot-pill ok';
+        botPill.textContent = `Discord Bot: ${state.bot.tag} (${state.bot.guildName || 'Bağlı'})`;
+      } else {
+        botPill.className = 'bot-pill off';
+        botPill.textContent = `Discord Bot: Çevrimdışı (Reji Lokal Aktif)`;
+      }
+
+      document.querySelectorAll('.match-pill').forEach(p => {
+        const m = Number(p.dataset.m);
+        p.classList.toggle('done', Boolean(state.store?.matches?.[m]));
+      });
+
+      const tplSel = document.getElementById('templateSelect');
+      if (state.store?.activeTemplate && [...tplSel.options].some(o => o.value === state.store.activeTemplate)) {
+        tplSel.value = state.store.activeTemplate;
+      }
+
+      // Standings table
+      const sb = document.getElementById('standingsBody');
+      sb.innerHTML = (state.standings || []).slice(0, 18).map(r => `
+        <tr>
+          <td style="font-weight:800;">#${r.position}</td>
+          <td style="font-weight:700;">${escapeAttr(r.teamName)}</td>
+          <td>${r.wwcd}</td>
+          <td>${r.killPoints}</td>
+          <td>${r.placementPoints}</td>
+          <td style="font-weight:900;color:#fca5a5;">${r.totalPoints}</td>
+        </tr>
+      `).join('');
+
+      // Suggestions + Teams grid
+      const teams = state.store?.teams || [];
+      document.getElementById('teamSuggestions').innerHTML = teams.map(t => `<option value="${escapeAttr(t.name)}">`).join('');
+      document.getElementById('teamsList').innerHTML = teams.map(t => `
+        <div class="team-chip">
+          ${t.logoFile ? `<img src="/logos/${encodeURIComponent(t.logoFile)}" alt="" />` : '<div style="width:38px;height:38px;background:#000;border-radius:6px;"></div>'}
+          <div style="flex:1;font-weight:700;font-size:13px;">${escapeAttr(t.name)}</div>
+          <button class="btn btn-sm" onclick="removeTeam('${t.id}')">✕</button>
+        </div>
+      `).join('');
+
+      // Slots & Room
+      const slots = state.store?.slots || [];
+      if (slots.length > 0 && document.activeElement?.id !== 'slotsBulkText') {
+        document.getElementById('slotsBulkText').value = slots.map(s => `${s.slotNumber}: ${s.teamName}`).join('\n');
+      }
+      document.getElementById('roomDate').value = state.store?.room?.dateText || '';
+      document.getElementById('roomStart').value = state.store?.room?.startTime || '';
+      document.getElementById('roomPass').value = state.store?.room?.password || '';
+
+      // Settings
+      document.getElementById('cfgTitle').value = state.store?.title || '';
+      document.getElementById('cfgSeason').value = state.store?.season || '';
+      document.getElementById('cfgSlotCh').value = state.store?.channels?.slotChannelId || '';
+      document.getElementById('cfgLiveCh').value = state.store?.channels?.livescoreChannelId || '';
+      document.getElementById('cfgResultCh').value = state.store?.channels?.resultChannelId || '';
+      document.getElementById('cfgPassCh').value = state.store?.channels?.passChannelId || '';
+      document.getElementById('cfgLogoCh').value = state.store?.channels?.logoChannelId || '';
+      document.getElementById('cfgRoleId').value = state.store?.channels?.idPassRoleId || '';
+
+      buildMatchTable();
+      refreshPreviews();
+    }
+
+    const socket = io();
+    socket.on('state:update', (s) => applyState(s));
+
+    fetch('/api/state').then(r => r.json()).then(applyState);
+  </script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { MatchRecord, StandingRow, TemplateType } from './types.js';
+import { aggregateStandings, normalizeUnicodeSkeleton } from './scoring.js';
+
+export interface SavedTeam {
+  id: string;
+  name: string;
+  normalizedKey: string;
+  logoFile?: string; // filename inside data/logos/
+  updatedAt: string;
+}
+
+export interface ChannelConfig {
+  slotChannelId?: string;
+  livescoreChannelId?: string;
+  resultChannelId?: string;
+  passChannelId?: string;
+  logoChannelId?: string;
+  idPassRoleId?: string;
+  checkinEmoji: string;
+}
+
+export interface RoomConfig {
+  password: string;
+  waitMinutes: number;
+  startTime: string; // e.g. "20:30"
+  dateText: string;  // e.g. "08.12.2026"
+  maps: [string, string, string, string];
+  lastRoomId?: string;
+}
+
+export interface ScrimStoreData {
+  title: string;
+  season: string;
+  activeTemplate: TemplateType;
+  teams: SavedTeam[];
+  slots: Array<{ slotNumber: number; teamName: string }>; // slotNumber 2..25 (#3..#22 go on image, others in text)
+  matches: Record<number, MatchRecord>;
+  channels: ChannelConfig;
+  room: RoomConfig;
+}
+
+export const PROJECT_ROOT = process.cwd();
+export const DATA_DIR = path.join(PROJECT_ROOT, 'data');
+export const LOGOS_DIR = path.join(DATA_DIR, 'logos');
+export const STORE_FILE = path.join(DATA_DIR, 'store.json');
+
+function ensureDirs(): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(LOGOS_DIR, { recursive: true });
+}
+
+function defaultDateText(): string {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}.${mm}.${yyyy}`;
+}
+
+export function createDefaultStore(): ScrimStoreData {
+  return {
+    title: 'SAT EMULATOR SERIES',
+    season: 'SEZON 4',
+    activeTemplate: 'livescore_purple',
+    teams: [],
+    slots: [],
+    matches: {},
+    channels: {
+      checkinEmoji: '✅',
+    },
+    room: {
+      password: 'SAT',
+      waitMinutes: 6,
+      startTime: '20:30',
+      dateText: defaultDateText(),
+      maps: ['Erangel', 'Miramar', 'Erangel', 'Miramar'],
+    },
+  };
+}
+
+let cachedStore: ScrimStoreData | null = null;
+
+export function loadStore(): ScrimStoreData {
+  if (cachedStore) return cachedStore;
+  ensureDirs();
+  try {
+    if (fs.existsSync(STORE_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')) as Partial<ScrimStoreData>;
+      const def = createDefaultStore();
+      cachedStore = {
+        ...def,
+        ...raw,
+        channels: { ...def.channels, ...(raw.channels ?? {}) },
+        room: { ...def.room, ...(raw.room ?? {}) },
+        teams: Array.isArray(raw.teams) ? raw.teams : [],
+        slots: Array.isArray(raw.slots) ? raw.slots : [],
+        matches: raw.matches && typeof raw.matches === 'object' ? raw.matches : {},
+      };
+      return cachedStore;
+    }
+  } catch (err) {
+    console.warn('[Store] store.json okunamadi, varsayilan yukleniyor:', err);
+  }
+  cachedStore = createDefaultStore();
+  saveStore(cachedStore);
+  return cachedStore;
+}
+
+export function saveStore(data?: ScrimStoreData): ScrimStoreData {
+  ensureDirs();
+  const toSave = data ?? loadStore();
+  cachedStore = toSave;
+  fs.writeFileSync(STORE_FILE, JSON.stringify(toSave, null, 2), 'utf8');
+  return toSave;
+}
+
+export function slugifyLogoName(teamName: string): string {
+  const key = normalizeUnicodeSkeleton(teamName);
+  return key || `team_${Date.now()}`;
+}
+
+export function upsertTeam(teamName: string, logoBuffer?: Buffer, logoExt = '.png'): SavedTeam {
+  const store = loadStore();
+  const cleanName = teamName.trim();
+  const key = normalizeUnicodeSkeleton(cleanName);
+  let team = store.teams.find((t) => t.normalizedKey === key);
+
+  let logoFile = team?.logoFile;
+  if (logoBuffer && logoBuffer.length > 0) {
+    ensureDirs();
+    const safeExt = logoExt.startsWith('.') ? logoExt.toLowerCase() : `.${logoExt.toLowerCase()}`;
+    const ext = ['.png', '.jpg', '.jpeg', '.webp'].includes(safeExt) ? safeExt : '.png';
+    logoFile = `${slugifyLogoName(cleanName)}${ext}`;
+    fs.writeFileSync(path.join(LOGOS_DIR, logoFile), logoBuffer);
+  }
+
+  const now = new Date().toISOString();
+  if (team) {
+    team.name = cleanName;
+    if (logoFile) team.logoFile = logoFile;
+    team.updatedAt = now;
+  } else {
+    team = {
+      id: `tm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      name: cleanName,
+      normalizedKey: key,
+      logoFile,
+      updatedAt: now,
+    };
+    store.teams.push(team);
+  }
+  store.teams.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  saveStore(store);
+  return team;
+}
+
+export function deleteTeam(teamId: string): boolean {
+  const store = loadStore();
+  const idx = store.teams.findIndex((t) => t.id === teamId);
+  if (idx === -1) return false;
+  const [removed] = store.teams.splice(idx, 1);
+  if (removed?.logoFile) {
+    const p = path.join(LOGOS_DIR, removed.logoFile);
+    if (fs.existsSync(p)) {
+      try { fs.unlinkSync(p); } catch { /* ignore */ }
+    }
+  }
+  saveStore(store);
+  return true;
+}
+
+export function findTeamLogoPath(teamName: string): string | undefined {
+  const store = loadStore();
+  const key = normalizeUnicodeSkeleton(teamName);
+  if (!key) return undefined;
+  const match =
+    store.teams.find((t) => t.normalizedKey === key) ??
+    store.teams.find((t) => t.normalizedKey.includes(key) || key.includes(t.normalizedKey));
+  if (!match?.logoFile) return undefined;
+  const full = path.join(LOGOS_DIR, match.logoFile);
+  return fs.existsSync(full) ? full : undefined;
+}
+
+export function getPublicSnapshot(): {
+  store: ScrimStoreData;
+  standings: StandingRow[];
+  matchCount: number;
+  recommendedTemplate: TemplateType;
+  recommendedSubtitle: string;
+} {
+  const store = loadStore();
+  const matchList = Object.values(store.matches).sort((a, b) => a.matchNumber - b.matchNumber);
+  const standings = aggregateStandings(matchList);
+  const matchCount = matchList.length;
+  const recommendedTemplate: TemplateType =
+    matchCount >= 4 ? 'result_red' : store.activeTemplate.startsWith('livescore') ? store.activeTemplate : 'livescore_purple';
+  const recommendedSubtitle =
+    matchCount >= 4
+      ? 'FINAL RESULT · 4 MAÇ TOPLAMI'
+      : matchCount > 0
+        ? `MATCH ${matchCount} / 4 · CANLI TOPLAM`
+        : 'HAZIR';
+  return {
+    store,
+    standings,
+    matchCount,
+    recommendedTemplate,
+    recommendedSubtitle,
+  };
+}

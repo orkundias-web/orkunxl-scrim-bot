@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>SAT OBS Canlı Skor Overlay</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1920px;
+      height: 1080px;
+      background: transparent;
+      overflow: hidden;
+    }
+    img {
+      position: fixed;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+      transition: opacity 0.25s ease;
+    }
+  </style>
+</head>
+<body>
+  <img id="layerA" alt="" />
+  <img id="layerB" alt="" style="opacity:0;" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const fixedTpl = params.get('template');
+    let front = 'A';
+
+    function updateImage(template) {
+      const tpl = fixedTpl || template || 'livescore_purple';
+      const url = `/api/render/${encodeURIComponent(tpl)}?t=${Date.now()}`;
+      const next = document.getElementById(front === 'A' ? 'layerB' : 'layerA');
+      const curr = document.getElementById(front === 'A' ? 'layerA' : 'layerB');
+      next.onload = () => {
+        next.style.opacity = '1';
+        curr.style.opacity = '0';
+        front = front === 'A' ? 'B' : 'A';
+      };
+      next.src = url;
+    }
+
+    const socket = io();
+    socket.on('state:update', (s) => updateImage(s?.store?.activeTemplate));
+    fetch('/api/state').then(r => r.json()).then(s => updateImage(s?.store?.activeTemplate));
+  </script>
+</body>
+</html>
