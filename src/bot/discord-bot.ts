@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -14,6 +15,7 @@ import {
   type SendableChannels,
 } from 'discord.js';
 import {
+  DATA_DIR,
   getPublicSnapshot,
   loadStore,
   LOGOS_DIR,
@@ -38,6 +40,8 @@ export interface BotStatus {
 }
 
 const BARS_DIR = path.join(PROJECT_ROOT, 'assets', 'bars');
+const BOT_AVATAR_PATH = path.join(PROJECT_ROOT, 'assets', 'bot-avatar-red.png');
+const BOT_AVATAR_HASH_FILE = path.join(DATA_DIR, '.bot_avatar_hash');
 
 let client: Client | null = null;
 let status: BotStatus = { state: 'disabled', guildCount: 0 };
@@ -929,6 +933,23 @@ export async function startDiscordBot(): Promise<BotStatus> {
       await client.user.setUsername('Sat Organizasyon').catch((err) => {
         console.warn('[Sat Organizasyon] Kullanici adi degistirilemedi (Discord limit olabilir):', err?.message || err);
       });
+    }
+    if (client?.user && fs.existsSync(BOT_AVATAR_PATH)) {
+      try {
+        const avatarBuf = fs.readFileSync(BOT_AVATAR_PATH);
+        const nextHash = createHash('sha256').update(avatarBuf).digest('hex');
+        const prevHash = fs.existsSync(BOT_AVATAR_HASH_FILE)
+          ? fs.readFileSync(BOT_AVATAR_HASH_FILE, 'utf8').trim()
+          : '';
+        if (!client.user.avatar || nextHash !== prevHash) {
+          await client.user.setAvatar(avatarBuf);
+          fs.mkdirSync(DATA_DIR, { recursive: true });
+          fs.writeFileSync(BOT_AVATAR_HASH_FILE, nextHash, 'utf8');
+          console.log('[Sat Organizasyon] Kirmizi avatar guncellendi!');
+        }
+      } catch (err) {
+        console.warn('[Sat Organizasyon] Avatar guncellenemedi (Discord limit olabilir):', err instanceof Error ? err.message : err);
+      }
     }
     if (client) {
       for (const guild of client.guilds.cache.values()) {
