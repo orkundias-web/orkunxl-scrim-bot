@@ -46,6 +46,17 @@ export interface SheetsConfig {
   lastSyncSummary?: string;
 }
 
+export interface AntiScamConfig {
+  enabled: boolean;
+  logChannelId?: string;
+  exemptChannelIds: string[];
+  blockInvites: boolean;
+  blockFourImageScam: boolean;
+  blockCrossChannelBurst: boolean;
+  timeoutMinutes: number;
+  blockedCount: number;
+}
+
 export interface ScrimStoreData {
   title: string;
   season: string;
@@ -57,6 +68,7 @@ export interface ScrimStoreData {
   channels: ChannelConfig;
   room: RoomConfig;
   sheets: SheetsConfig;
+  antiScam: AntiScamConfig;
 }
 
 export const PROJECT_ROOT = process.cwd();
@@ -112,6 +124,16 @@ export function createDefaultStore(): ScrimStoreData {
       syncSecret: randomBytes(20).toString('hex'),
       autoSync: false,
     },
+    antiScam: {
+      enabled: true,
+      logChannelId: '966124659504463953',
+      exemptChannelIds: ['1483172151048671383', '1579644323207717005', '1579644470285181050'],
+      blockInvites: true,
+      blockFourImageScam: true,
+      blockCrossChannelBurst: true,
+      timeoutMinutes: 1440,
+      blockedCount: 0,
+    },
   };
 }
 
@@ -135,6 +157,13 @@ export function loadStore(): ScrimStoreData {
           ...(raw.sheets ?? {}),
           ownerEmail: raw.sheets?.ownerEmail?.trim() || def.sheets.ownerEmail,
           syncSecret: raw.sheets?.syncSecret?.trim() || def.sheets.syncSecret,
+        },
+        antiScam: {
+          ...def.antiScam,
+          ...(raw.antiScam ?? {}),
+          exemptChannelIds: Array.isArray(raw.antiScam?.exemptChannelIds)
+            ? raw.antiScam.exemptChannelIds
+            : def.antiScam.exemptChannelIds,
         },
         teams: Array.isArray(raw.teams) ? raw.teams : [],
         slots: Array.isArray(raw.slots) ? raw.slots : [],

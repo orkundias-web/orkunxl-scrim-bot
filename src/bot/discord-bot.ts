@@ -21,6 +21,7 @@ import {
   LOGOS_DIR,
   PROJECT_ROOT,
   saveStore,
+  type ScrimStoreData,
   upsertTeam,
 } from '../core/store.js';
 import {
@@ -138,6 +139,7 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
           '`!!rol-ayarla @ID PASS` — Oda bilgisi rolünü ayarlar',
           '`!!rolal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
           '`!!kilitle` / `!!kilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
+          '`!!antiscam [aç|kapat|durum]` — Reklam/dolandırıcılık korumasını yönetir',
           '`!!yardım` — Bu interaktif yardım menüsünü açar',
         ].join('\n')
       )
@@ -905,7 +907,197 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const lock = cmd === 'kilitle';
     await msg.channel.permissionOverwrites.edit(msg.guild.id, { SendMessages: lock ? false : null });
     await msg.reply(lock ? '🔒 Kanal mesajlara kilitlendi.' : '🔓 Kanal mesaj kilidi kaldırıldı.');
+    return;
   }
+
+  if (cmd === 'antiscam' || cmd === 'koruma') {
+    const sub = (args[0] ?? 'durum').toLowerCase();
+    if (sub === 'ac' || sub === 'aç' || sub === 'on') {
+      store.antiScam.enabled = true;
+      saveStore(store);
+      notifyStoreChanged();
+      await msg.reply('🛡️ Anti-Scam & Reklam Kalkanı **AÇILDI**.');
+    } else if (sub === 'kapat' || sub === 'off') {
+      store.antiScam.enabled = false;
+      saveStore(store);
+      notifyStoreChanged();
+      await msg.reply('⚠️ Anti-Scam & Reklam Kalkanı **KAPATILDI**.');
+    } else {
+      await msg.reply(
+        `🛡️ **Anti-Scam Durumu:** ${store.antiScam.enabled ? 'Aktif ✅' : 'Kapalı ❌'} · ` +
+          `**Engellenen:** ${store.antiScam.blockedCount || 0} · ` +
+          `**4 Görsel Engel:** ${store.antiScam.blockFourImageScam ? 'Açık' : 'Kapalı'} · ` +
+          `**Çoklu Kanal Spam:** ${store.antiScam.blockCrossChannelBurst ? 'Açık' : 'Kapalı'}`
+      );
+    }
+  }
+}
+
+const INVITE_REGEX = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord\.com\/invite|discordapp\.com\/invite)\/[a-z0-9-]+/i;
+const SCAM_TEXT_REGEX = /(?:mrbeast.{0,35}(?:casino|bonus|crypto|giveaway|withdraw|promo)|free\s*nitro|steamcommunit[^y]|activate\s*code\s*for\s*bonus|withdrawal\s*success.{0,30}\$)/i;
+const URL_REGEX = /https?:\/\/[^\s]+/i;
+
+interface BurstEntry {
+  channelId: string;
+  messageId: string;
+  ts: number;
+  imageCount: number;
+  hasLink: boolean;
+}
+const userBurstHistory = new Map<string, BurstEntry[]>();
+
+function isAntiScamExemptMember(msg: Message): boolean {
+  const perms = msg.member?.permissions;
+  if (!perms) return false;
+  return (
+    perms.has(PermissionsBitField.Flags.Administrator) ||
+    perms.has(PermissionsBitField.Flags.ManageGuild) ||
+    perms.has(PermissionsBitField.Flags.ManageMessages) ||
+    perms.has(PermissionsBitField.Flags.ManageChannels) ||
+    perms.has(PermissionsBitField.Flags.ModerateMembers)
+  );
+}
+
+function isAntiScamExemptChannel(msg: Message, store: ScrimStoreData): boolean {
+  const parentId = msg.channel.isThread() ? msg.channel.parentId : null;
+  const exemptSet = new Set<string>(
+    [
+      ...(store.antiScam.exemptChannelIds ?? []),
+      store.channels.logoChannelId,
+      ...(store.channels.extraLogoChannelIds ?? []),
+      store.channels.commandChannelId,
+      store.channels.slotInputChannelId,
+    ].filter((x): x is string => Boolean(x))
+  );
+  return exemptSet.has(msg.channelId) || (parentId ? exemptSet.has(parentId) : false);
+}
+
+async function logAntiScamAction(store: ScrimStoreData, title: string, lines: string[]): Promise<void> {
+  const ch = await resolveSendableChannel(store.antiScam.logChannelId);
+  if (!ch) return;
+  const embed = new EmbedBuilder()
+    .setColor(0xef4444)
+    .setTitle(`🛡️ ${title}`)
+    .setDescription(lines.join('\n'))
+    .setFooter({ text: 'Sat Organizasyon · Anti-Scam Kalkanı' })
+    .setTimestamp();
+  await ch.send({ embeds: [embed] }).catch(() => undefined);
+}
+
+async function runAntiScamGuard(msg: Message): Promise<boolean> {
+  const store = loadStore();
+  if (!store.antiScam?.enabled || !msg.guild) return false;
+  if (isAntiScamExemptMember(msg)) return false;
+
+  const content = msg.content || '';
+  const imageCount = msg.attachments.filter(
+    (a) =>
+      (a.contentType ?? '').toLowerCase().startsWith('image/') ||
+      /\.(png|jpe?g|webp|gif)$/i.test(a.name ?? '')
+  ).size;
+  const hasInvite = INVITE_REGEX.test(content);
+  const hasScamPhrase = SCAM_TEXT_REGEX.test(content);
+  const hasAnyLink = URL_REGEX.test(content) || hasInvite;
+  const isExemptCh = isAntiScamExemptChannel(msg, store);
+  const now = Date.now();
+
+  for (const [k, list] of userBurstHistory) {
+    const fresh = list.filter((e) => now - e.ts <= 60_000);
+    if (fresh.length === 0) userBurstHistory.delete(k);
+    else if (fresh.length !== list.length) userBurstHistory.set(k, fresh);
+  }
+
+  // Rule A: Cross-channel image/link burst (catch hacked-account waves fast)
+  if (store.antiScam.blockCrossChannelBurst && (imageCount >= 1 || hasAnyLink)) {
+    const key = `${msg.guild.id}:${msg.author.id}`;
+    const list = (userBurstHistory.get(key) ?? []).filter((e) => now - e.ts <= 45_000);
+    list.push({
+      channelId: msg.channelId,
+      messageId: msg.id,
+      ts: now,
+      imageCount,
+      hasLink: hasAnyLink,
+    });
+    userBurstHistory.set(key, list);
+
+    const distinctChannels = new Set(list.map((e) => e.channelId));
+    const totalImages = list.reduce((s, e) => s + e.imageCount, 0);
+    const anyLink = list.some((e) => e.hasLink);
+
+    if (distinctChannels.size >= 2 && (totalImages >= 3 || anyLink)) {
+      userBurstHistory.delete(key);
+      for (const item of list) {
+        try {
+          if (item.channelId === msg.channelId && item.messageId === msg.id) {
+            await msg.delete().catch(() => undefined);
+          } else {
+            const c = await msg.guild.channels.fetch(item.channelId).catch(() => null);
+            if (c && c.isTextBased() && 'messages' in c) {
+              await c.messages.delete(item.messageId).catch(() => undefined);
+            }
+          }
+        } catch { /* ignore */ }
+      }
+      const timeoutMins = Math.max(10, Math.min(40320, Number(store.antiScam.timeoutMinutes) || 1440));
+      if (msg.member?.moderatable) {
+        await msg.member
+          .timeout(timeoutMins * 60 * 1000, 'Anti-Scam: Çoklu kanal reklam/görsel spamı')
+          .catch(() => undefined);
+      }
+      store.antiScam.blockedCount = (store.antiScam.blockedCount || 0) + 1;
+      saveStore(store);
+      notifyStoreChanged();
+      await logAntiScamAction(store, 'Çoklu Kanal Reklam / Hacked Spam Engellendi', [
+        `**Kullanıcı:** <@${msg.author.id}> (\`${msg.author.tag}\`)`,
+        `**Kanallar:** ${[...distinctChannels].map((id) => `<#${id}>`).join(', ')}`,
+        `**Silinen Mesaj:** ${list.length} adet (${totalImages} görsel)`,
+        `**İşlem:** Mesajlar silindi · ${timeoutMins} dk susturuldu (Timeout)`,
+      ]);
+      return true;
+    }
+  }
+
+  if (isExemptCh) return false;
+
+  // Rule B: Single-message 4-image crypto/casino dump (matches MrBeast scam pattern)
+  if (store.antiScam.blockFourImageScam && imageCount >= 4 && content.trim().length <= 25) {
+    await msg.delete().catch(() => undefined);
+    if (msg.member?.moderatable) {
+      await msg.member
+        .timeout(60 * 60 * 1000, 'Anti-Scam: 4 görselli reklam/kripto spam şüphesi')
+        .catch(() => undefined);
+    }
+    store.antiScam.blockedCount = (store.antiScam.blockedCount || 0) + 1;
+    saveStore(store);
+    notifyStoreChanged();
+    await logAntiScamAction(store, '4 Görselli Kripto / Casino Reklamı Silindi', [
+      `**Kullanıcı:** <@${msg.author.id}> (\`${msg.author.tag}\`)`,
+      `**Kanal:** <#${msg.channelId}> · **Görsel Sayısı:** ${imageCount}`,
+      '**İşlem:** Mesaj silindi · 60 dk susturuldu (Timeout)',
+    ]);
+    return true;
+  }
+
+  // Rule C: Unauthorized Discord invite or phishing phrase
+  if (store.antiScam.blockInvites && (hasInvite || hasScamPhrase)) {
+    await msg.delete().catch(() => undefined);
+    if (msg.member?.moderatable) {
+      await msg.member
+        .timeout(15 * 60 * 1000, 'Anti-Scam: İzinsiz davet / oltalama linki')
+        .catch(() => undefined);
+    }
+    store.antiScam.blockedCount = (store.antiScam.blockedCount || 0) + 1;
+    saveStore(store);
+    notifyStoreChanged();
+    await logAntiScamAction(store, 'İzinsiz Davet / Oltalama Linki Silindi', [
+      `**Kullanıcı:** <@${msg.author.id}> (\`${msg.author.tag}\`)`,
+      `**Kanal:** <#${msg.channelId}>`,
+      '**İşlem:** Mesaj silindi · 15 dk susturuldu (Timeout)',
+    ]);
+    return true;
+  }
+
+  return false;
 }
 
 export async function startDiscordBot(): Promise<BotStatus> {
@@ -997,6 +1189,7 @@ export async function startDiscordBot(): Promise<BotStatus> {
   client.on('messageCreate', async (msg) => {
     if (msg.author.bot || !msg.guild) return;
     try {
+      if (await runAntiScamGuard(msg)) return;
       const store = loadStore();
       const logoChannels = [
         store.channels.logoChannelId,

@@ -575,8 +575,51 @@
           <div class="muted" style="line-height:1.7;">
             <code>!!livescore</code> / <code>!!livescore2</code> · <code>!!result</code> / <code>!!result2</code> · <code>!!slot</code> / <code>!!slot2</code> ·
             <code>!!oda &lt;maç&gt; &lt;id&gt;</code> · <code>!!odaşifre &lt;şifre&gt;</code> · <code>!!pass #kanal [@rol]</code> ·
-            <code>!!tikbelirle</code> · <code>!!temizle</code> · <code>!!logo-tara</code> · <code>!!sheets</code> · <code>!!yardım</code>
+            <code>!!tikbelirle</code> · <code>!!temizle</code> · <code>!!logo-tara</code> · <code>!!sheets</code> · <code>!!antiscam</code> · <code>!!yardım</code>
           </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ Anti-Scam &amp; Reklam Kalkanı (MrBeast / Kripto / Çoklu Kanal Spamı)</h2>
+          <span class="status-dot ok" id="antiScamBlockedBadge">Engellenen: 0</span>
+        </div>
+        <p class="muted" style="margin-top:0;">
+          Hesabı çalınmış üyelerin aynı anda birden fazla kanala attığı 4 görselli kripto/casino reklamlarını ve izinsiz davet linklerini otomatik siler, kullanıcıyı susturur (Timeout) ve log kanalına bildirir.
+          (<code>#🔶┃𝐒𝐜𝐫𝐢𝐦-𝐌𝐚𝐜̧-𝐬𝐬</code>, logo ve destek kanalları muaf tutulur.)
+        </p>
+
+        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="asEnabled" type="checkbox" style="width:16px;height:16px;" />
+            Kalkan Aktif
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="asFourImg" type="checkbox" style="width:16px;height:16px;" />
+            4 Görselli Kripto / Casino Reklam Engeli (60 dk Susturma)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="asBurst" type="checkbox" style="width:16px;height:16px;" />
+            Çoklu Kanal Spam Engeli (45 sn içinde 2+ kanalda görsel/link → Hepsini Sil + 24 Saat Susturma)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="asInvites" type="checkbox" style="width:16px;height:16px;" />
+            İzinsiz Discord Davet / Oltalama Link Engeli
+          </label>
+        </div>
+
+        <div class="cfg-grid">
+          <label class="field">Anti-Scam Log Kanalı (#丨log-denetim)
+            <select id="asLogCh" class="ch-select"></select>
+          </label>
+          <label class="field">Çoklu Spam Susturma Süresi (Dakika)
+            <input id="asTimeoutMins" type="number" min="10" max="40320" value="1440" />
+          </label>
+        </div>
+
+        <div class="actions" style="margin-top:14px;">
+          <button class="btn btn-red" onclick="saveAntiScamSettings()">🛡️ Kalkan Ayarlarını Kaydet</button>
         </div>
       </div>
     </section>
@@ -908,6 +951,7 @@
       document.getElementById('cfgCmdCh').value = ch.commandChannelId || '';
       document.getElementById('cfgSlotInCh').value = ch.slotInputChannelId || '';
       document.getElementById('cfgRoleId').value = ch.idPassRoleId || '';
+      document.getElementById('asLogCh').value = appState?.store?.antiScam?.logChannelId || '966124659504463953';
     }
 
     async function autoConfigureDiscord() {
@@ -1027,6 +1071,26 @@
       showToast(`Discord !! komut rehberi #${data.channelName} kanalında güncellendi!`);
     }
 
+    async function saveAntiScamSettings() {
+      const payload = {
+        enabled: document.getElementById('asEnabled').checked,
+        blockFourImageScam: document.getElementById('asFourImg').checked,
+        blockCrossChannelBurst: document.getElementById('asBurst').checked,
+        blockInvites: document.getElementById('asInvites').checked,
+        logChannelId: document.getElementById('asLogCh').value || undefined,
+        timeoutMinutes: Number(document.getElementById('asTimeoutMins').value) || 1440,
+      };
+      const res = await fetch('/api/antiscam', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Kalkan ayarları kaydedilemedi', true);
+      applyState(data.state);
+      showToast('Anti-Scam kalkan ayarları kaydedildi!');
+    }
+
     function applyState(state, forceRefresh = false) {
       const changed = forceRefresh || !lastUpdatedAt || state?.updatedAt !== lastUpdatedAt;
       if (state?.updatedAt) lastUpdatedAt = state.updatedAt;
@@ -1111,6 +1175,18 @@
             ? 'Tablo bağlı. "Veriyi Çek" veya Apps Script kurulumunu kullanabilirsiniz.'
             : 'Henüz Google Sheets linki eklenmedi.';
         }
+      }
+
+      const asCfg = state.store?.antiScam || {};
+      if (activeId !== 'asEnabled') document.getElementById('asEnabled').checked = asCfg.enabled !== false;
+      if (activeId !== 'asFourImg') document.getElementById('asFourImg').checked = asCfg.blockFourImageScam !== false;
+      if (activeId !== 'asBurst') document.getElementById('asBurst').checked = asCfg.blockCrossChannelBurst !== false;
+      if (activeId !== 'asInvites') document.getElementById('asInvites').checked = asCfg.blockInvites !== false;
+      if (activeId !== 'asTimeoutMins') document.getElementById('asTimeoutMins').value = asCfg.timeoutMinutes || 1440;
+      const asBadge = document.getElementById('antiScamBlockedBadge');
+      if (asBadge) {
+        asBadge.textContent = `Engellenen: ${asCfg.blockedCount || 0}`;
+        asBadge.className = `status-dot ${asCfg.enabled === false ? 'off' : 'ok'}`;
       }
 
       const editingMatchInput = document.activeElement?.closest('#matchRowsBody');

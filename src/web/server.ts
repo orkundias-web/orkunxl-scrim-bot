@@ -772,6 +772,21 @@ app.get('/api/sheets/export-csv', (req: Request, res: Response) => {
   res.send(csv);
 });
 
+app.patch('/api/antiscam', (req: Request, res: Response) => {
+  const store = loadStore();
+  const b = req.body ?? {};
+  if (typeof b.enabled === 'boolean') store.antiScam.enabled = b.enabled;
+  if (typeof b.blockInvites === 'boolean') store.antiScam.blockInvites = b.blockInvites;
+  if (typeof b.blockFourImageScam === 'boolean') store.antiScam.blockFourImageScam = b.blockFourImageScam;
+  if (typeof b.blockCrossChannelBurst === 'boolean') store.antiScam.blockCrossChannelBurst = b.blockCrossChannelBurst;
+  if (typeof b.logChannelId === 'string') store.antiScam.logChannelId = b.logChannelId.trim() || undefined;
+  if (Number.isInteger(Number(b.timeoutMinutes))) {
+    store.antiScam.timeoutMinutes = Math.max(10, Math.min(40320, Number(b.timeoutMinutes)));
+  }
+  saveStore(store);
+  res.json({ ok: true, state: broadcastState(true) });
+});
+
 app.post('/api/reset', (_req: Request, res: Response) => {
   const store = loadStore();
   store.matches = {};
