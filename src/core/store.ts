@@ -57,6 +57,22 @@ export interface AntiScamConfig {
   blockedCount: number;
 }
 
+export interface AntiNukeConfig {
+  enabled: boolean;
+  logChannelId?: string;
+  whitelistUserIds: string[];
+  allowOrganizerVoiceChannels: boolean;
+  maxBansPerMinute: number;
+  maxKicksPerMinute: number;
+  maxTextChannelDeletesPerMinute: number;
+  maxVoiceChannelDeletesPerMinute: number;
+  maxRoleDeletesPerMinute: number;
+  blockUnauthorizedBots: boolean;
+  blockUnauthorizedWebhooks: boolean;
+  punishment: 'strip_and_timeout' | 'strip_only' | 'kick';
+  blockedCount: number;
+}
+
 export interface ScrimStoreData {
   title: string;
   season: string;
@@ -69,6 +85,7 @@ export interface ScrimStoreData {
   room: RoomConfig;
   sheets: SheetsConfig;
   antiScam: AntiScamConfig;
+  antiNuke: AntiNukeConfig;
 }
 
 export const PROJECT_ROOT = process.cwd();
@@ -134,6 +151,21 @@ export function createDefaultStore(): ScrimStoreData {
       timeoutMinutes: 1440,
       blockedCount: 0,
     },
+    antiNuke: {
+      enabled: true,
+      logChannelId: '966124659504463953',
+      whitelistUserIds: [],
+      allowOrganizerVoiceChannels: true,
+      maxBansPerMinute: 3,
+      maxKicksPerMinute: 3,
+      maxTextChannelDeletesPerMinute: 2,
+      maxVoiceChannelDeletesPerMinute: 5,
+      maxRoleDeletesPerMinute: 2,
+      blockUnauthorizedBots: true,
+      blockUnauthorizedWebhooks: true,
+      punishment: 'strip_and_timeout',
+      blockedCount: 0,
+    },
   };
 }
 
@@ -164,6 +196,13 @@ export function loadStore(): ScrimStoreData {
           exemptChannelIds: Array.isArray(raw.antiScam?.exemptChannelIds)
             ? raw.antiScam.exemptChannelIds
             : def.antiScam.exemptChannelIds,
+        },
+        antiNuke: {
+          ...def.antiNuke,
+          ...(raw.antiNuke ?? {}),
+          whitelistUserIds: Array.isArray(raw.antiNuke?.whitelistUserIds)
+            ? raw.antiNuke.whitelistUserIds
+            : def.antiNuke.whitelistUserIds,
         },
         teams: Array.isArray(raw.teams) ? raw.teams : [],
         slots: Array.isArray(raw.slots) ? raw.slots : [],

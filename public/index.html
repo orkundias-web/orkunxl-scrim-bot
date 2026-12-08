@@ -622,6 +622,73 @@
           <button class="btn btn-red" onclick="saveAntiScamSettings()">🛡️ Kalkan Ayarlarını Kaydet</button>
         </div>
       </div>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="card-head">
+          <h2 class="card-title">🛡️ Scrim-Uyumlu Anti-Nuke Guard (Toplu Ban · Bot/Webhook · Kanal/Rol Koruma)</h2>
+          <span class="status-dot ok" id="antiNukeBlockedBadge">Engellenen: 0</span>
+        </div>
+        <p class="muted" style="margin-top:0;">
+          Toplu ban, kick, metin kanalı/rol silme, izinsiz bot ekleme ve webhook spamını anında durdurur; saldırganın tehlikeli rollerini söker.
+          Organizatörlerin scrim ses kanalı açmasına hiçbir şekilde dokunmaz; ses kanalı silme limiti ayrı ve esnektir. (<code>!!guard</code>)
+        </p>
+
+        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="anEnabled" type="checkbox" style="width:16px;height:16px;" />
+            Anti-Nuke Guard Aktif
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="anVoiceAllow" type="checkbox" style="width:16px;height:16px;" />
+            Organizatör Ses Kanalı İzni (Ses kanalı açma serbest, ses kanalı silme esnek limitli)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="anBlockBots" type="checkbox" style="width:16px;height:16px;" />
+            İzinsiz Bot / Uygulama Ekleme Engeli (Beyaz liste dışı botu anında banla/at + ekleyeni cezalandır)
+          </label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+            <input id="anBlockWebhooks" type="checkbox" style="width:16px;height:16px;" />
+            İzinsiz Webhook Spam Engeli (60 sn içinde 2+ webhook → sil + yetkileri sök)
+          </label>
+        </div>
+
+        <div class="cfg-grid">
+          <label class="field">Ban Limiti (60 sn / adet)
+            <input id="anMaxBans" type="number" min="1" max="20" value="3" />
+          </label>
+          <label class="field">Kick Limiti (60 sn / adet)
+            <input id="anMaxKicks" type="number" min="1" max="20" value="3" />
+          </label>
+          <label class="field">Metin Kanalı Silme Limiti (60 sn)
+            <input id="anMaxTextDel" type="number" min="1" max="20" value="2" />
+          </label>
+          <label class="field">Ses Kanalı Silme Limiti (60 sn)
+            <input id="anMaxVoiceDel" type="number" min="1" max="30" value="5" />
+          </label>
+          <label class="field">Rol Silme Limiti (60 sn)
+            <input id="anMaxRoleDel" type="number" min="1" max="20" value="2" />
+          </label>
+          <label class="field">Saldırgan Cezası
+            <select id="anPunishment">
+              <option value="strip_and_timeout">Yetkileri Sök + 24 Saat Timeout</option>
+              <option value="strip_only">Yalnızca Yetkili Rolleri Sök</option>
+              <option value="kick">Yetkileri Sök + Sunucudan At (Kick)</option>
+            </select>
+          </label>
+          <label class="field">Anti-Nuke Log Kanalı (#丨log-denetim)
+            <select id="anLogCh" class="ch-select"></select>
+          </label>
+        </div>
+
+        <label class="field" style="margin-top:12px;">
+          Beyaz Liste (Whitelist) Kullanıcı ID'leri (Her satıra veya virgülle 1 Discord Kullanıcı ID'si)
+          <textarea id="anWhitelist" rows="3" style="width:100%;" placeholder="Örn: 123456789012345678"></textarea>
+        </label>
+
+        <div class="actions" style="margin-top:14px;">
+          <button class="btn btn-red" onclick="saveAntiNukeSettings()">🛡️ Anti-Nuke Ayarlarını Kaydet</button>
+        </div>
+      </div>
     </section>
   </main>
   </div>
@@ -956,6 +1023,7 @@
       document.getElementById('cfgSlotInCh').value = ch.slotInputChannelId || '';
       document.getElementById('cfgRoleId').value = ch.idPassRoleId || '';
       document.getElementById('asLogCh').value = appState?.store?.antiScam?.logChannelId || '966124659504463953';
+      document.getElementById('anLogCh').value = appState?.store?.antiNuke?.logChannelId || '966124659504463953';
     }
 
     async function autoConfigureDiscord() {
@@ -1095,6 +1163,37 @@
       showToast('Anti-Scam kalkan ayarları kaydedildi!');
     }
 
+    async function saveAntiNukeSettings() {
+      const rawWl = document.getElementById('anWhitelist').value || '';
+      const whitelistUserIds = rawWl
+        .split(/[\s,;]+/)
+        .map(s => s.replace(/[<@!>]/g, '').trim())
+        .filter(s => /^\d{17,21}$/.test(s));
+      const payload = {
+        enabled: document.getElementById('anEnabled').checked,
+        allowOrganizerVoiceChannels: document.getElementById('anVoiceAllow').checked,
+        blockUnauthorizedBots: document.getElementById('anBlockBots').checked,
+        blockUnauthorizedWebhooks: document.getElementById('anBlockWebhooks').checked,
+        maxBansPerMinute: Number(document.getElementById('anMaxBans').value) || 3,
+        maxKicksPerMinute: Number(document.getElementById('anMaxKicks').value) || 3,
+        maxTextChannelDeletesPerMinute: Number(document.getElementById('anMaxTextDel').value) || 2,
+        maxVoiceChannelDeletesPerMinute: Number(document.getElementById('anMaxVoiceDel').value) || 5,
+        maxRoleDeletesPerMinute: Number(document.getElementById('anMaxRoleDel').value) || 2,
+        punishment: document.getElementById('anPunishment').value || 'strip_and_timeout',
+        logChannelId: document.getElementById('anLogCh').value || undefined,
+        whitelistUserIds,
+      };
+      const res = await fetch('/api/antinuke', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Anti-Nuke ayarları kaydedilemedi', true);
+      applyState(data.state);
+      showToast('Anti-Nuke Guard ayarları kaydedildi!');
+    }
+
     function applyState(state, forceRefresh = false) {
       const changed = forceRefresh || !lastUpdatedAt || state?.updatedAt !== lastUpdatedAt;
       if (state?.updatedAt) lastUpdatedAt = state.updatedAt;
@@ -1191,6 +1290,24 @@
       if (asBadge) {
         asBadge.textContent = `Engellenen: ${asCfg.blockedCount || 0}`;
         asBadge.className = `status-dot ${asCfg.enabled === false ? 'off' : 'ok'}`;
+      }
+
+      const anCfg = state.store?.antiNuke || {};
+      if (activeId !== 'anEnabled') document.getElementById('anEnabled').checked = anCfg.enabled !== false;
+      if (activeId !== 'anVoiceAllow') document.getElementById('anVoiceAllow').checked = anCfg.allowOrganizerVoiceChannels !== false;
+      if (activeId !== 'anBlockBots') document.getElementById('anBlockBots').checked = anCfg.blockUnauthorizedBots !== false;
+      if (activeId !== 'anBlockWebhooks') document.getElementById('anBlockWebhooks').checked = anCfg.blockUnauthorizedWebhooks !== false;
+      if (activeId !== 'anMaxBans') document.getElementById('anMaxBans').value = anCfg.maxBansPerMinute || 3;
+      if (activeId !== 'anMaxKicks') document.getElementById('anMaxKicks').value = anCfg.maxKicksPerMinute || 3;
+      if (activeId !== 'anMaxTextDel') document.getElementById('anMaxTextDel').value = anCfg.maxTextChannelDeletesPerMinute || 2;
+      if (activeId !== 'anMaxVoiceDel') document.getElementById('anMaxVoiceDel').value = anCfg.maxVoiceChannelDeletesPerMinute || 5;
+      if (activeId !== 'anMaxRoleDel') document.getElementById('anMaxRoleDel').value = anCfg.maxRoleDeletesPerMinute || 2;
+      if (activeId !== 'anPunishment') document.getElementById('anPunishment').value = anCfg.punishment || 'strip_and_timeout';
+      if (activeId !== 'anWhitelist') document.getElementById('anWhitelist').value = (anCfg.whitelistUserIds || []).join('\n');
+      const anBadge = document.getElementById('antiNukeBlockedBadge');
+      if (anBadge) {
+        anBadge.textContent = `Engellenen: ${anCfg.blockedCount || 0}`;
+        anBadge.className = `status-dot ${anCfg.enabled === false ? 'off' : 'ok'}`;
       }
 
       const editingMatchInput = document.activeElement?.closest('#matchRowsBody');

@@ -31,6 +31,7 @@ import {
   type StandingsTemplateId,
 } from '../render/table-renderer.js';
 import { pullFromGoogleSheets } from '../core/sheets-sync.js';
+import { registerAntiNukeGuard } from './anti-nuke.js';
 
 export interface BotStatus {
   state: 'disabled' | 'connecting' | 'ready' | 'error';
@@ -140,6 +141,7 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
           '`!!rolal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
           '`!!kilitle` / `!!kilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
           '`!!antiscam [aç|kapat|durum]` — Reklam/dolandırıcılık korumasını yönetir',
+          '`!!guard [aç|kapat|ekle @üye|çıkar @üye]` — Scrim uyumlu Anti-Nuke korumasını yönetir',
           '`!!yardım` — Bu interaktif yardım menüsünü açar',
         ].join('\n')
       )
@@ -930,6 +932,74 @@ async function handleDotCommand(msg: Message): Promise<void> {
           `**Çoklu Kanal Spam:** ${store.antiScam.blockCrossChannelBurst ? 'Açık' : 'Kapalı'}`
       );
     }
+    return;
+  }
+
+  if (cmd === 'guard' || cmd === 'antinuke') {
+    const cfg = store.antiNuke;
+    const sub = (args[0] ?? 'durum').toLowerCase();
+    const isOwnerOrAdmin =
+      msg.author.id === msg.guild?.ownerId ||
+      Boolean(msg.member?.permissions.has(PermissionsBitField.Flags.Administrator));
+
+    if (sub === 'durum' || sub === 'status') {
+      await msg.reply(
+        [
+          `🛡️ **Anti-Nuke Guard:** ${cfg.enabled ? 'Aktif ✅' : 'Kapalı ❌'} · **Engellenen:** ${cfg.blockedCount || 0}`,
+          `🔊 **Organizatör Ses İzni:** ${cfg.allowOrganizerVoiceChannels ? `Açık (${cfg.maxVoiceChannelDeletesPerMinute}/dk silme limiti)` : 'Sıkı mod'}`,
+          `📊 **Limitler (60 sn):** Ban \`${cfg.maxBansPerMinute}\` · Kick \`${cfg.maxKicksPerMinute}\` · Metin Sil \`${cfg.maxTextChannelDeletesPerMinute}\` · Rol Sil \`${cfg.maxRoleDeletesPerMinute}\``,
+          `🤖 **İzinsiz Bot Engel:** ${cfg.blockUnauthorizedBots ? 'Açık' : 'Kapalı'} · 🪝 **Webhook Engel:** ${cfg.blockUnauthorizedWebhooks ? 'Açık' : 'Kapalı'} · **Beyaz Liste:** ${cfg.whitelistUserIds.length} kişi`,
+        ].join('\n')
+      );
+      return;
+    }
+
+    if (!isOwnerOrAdmin) {
+      await msg.reply('❌ Anti-Nuke ayarlarını yalnızca **Sunucu Sahibi** veya **Yönetici (Administrator)** değiştirebilir.');
+      return;
+    }
+
+    if (sub === 'ac' || sub === 'aç' || sub === 'on') {
+      cfg.enabled = true;
+      saveStore(store);
+      notifyStoreChanged();
+      await msg.reply('🛡️ Scrim-Uyumlu Anti-Nuke Guard **AÇILDI**.');
+      return;
+    }
+
+    if (sub === 'kapat' || sub === 'off') {
+      cfg.enabled = false;
+      saveStore(store);
+      notifyStoreChanged();
+      await msg.reply('⚠️ Anti-Nuke Guard **KAPATILDI**.');
+      return;
+    }
+
+    if (sub === 'ekle' || sub === 'add' || sub === 'çıkar' || sub === 'cikar' || sub === 'remove') {
+      const mentionedId = msg.mentions.users.first()?.id;
+      const rawArgId = (args[1] ?? '').replace(/[<@!>]/g, '').trim();
+      const targetId = mentionedId || (/^\d{17,21}$/.test(rawArgId) ? rawArgId : '');
+      if (!targetId) {
+        await msg.reply('Kullanım: `!!guard ekle @üye` veya `!!guard çıkar @üye`');
+        return;
+      }
+
+      const isAdd = sub === 'ekle' || sub === 'add';
+      const set = new Set(cfg.whitelistUserIds);
+      if (isAdd) set.add(targetId);
+      else set.delete(targetId);
+      cfg.whitelistUserIds = [...set];
+      saveStore(store);
+      notifyStoreChanged();
+      await msg.reply(
+        isAdd
+          ? `✅ <@${targetId}> Anti-Nuke **Beyaz Liste (Whitelist)** içine eklendi.`
+          : `🗑️ <@${targetId}> Anti-Nuke **Beyaz Liste** içinden çıkarıldı.`
+      );
+      return;
+    }
+
+    await msg.reply('Kullanım: `!!guard [durum|aç|kapat|ekle @üye|çıkar @üye]`');
   }
 }
 
@@ -1114,11 +1184,15 @@ export async function startDiscordBot(): Promise<BotStatus> {
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
+      GatewayIntentBits.GuildModeration,
+      GatewayIntentBits.GuildWebhooks,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
       GatewayIntentBits.GuildMessageReactions,
     ],
   });
+
+  registerAntiNukeGuard(client, notifyStoreChanged);
 
   client.once('clientReady', async () => {
     if (client?.user && client.user.username !== 'Sat Organizasyon') {

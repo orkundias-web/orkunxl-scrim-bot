@@ -813,6 +813,45 @@ app.patch('/api/antiscam', (req: Request, res: Response) => {
   res.json({ ok: true, state: broadcastState(true) });
 });
 
+app.patch('/api/antinuke', (req: Request, res: Response) => {
+  const store = loadStore();
+  const cfg = store.antiNuke;
+  const b = req.body ?? {};
+  const clamp = (val: unknown, min: number, max: number, fallback: number): number => {
+    const n = Number(val);
+    return Number.isInteger(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  };
+
+  if (typeof b.enabled === 'boolean') cfg.enabled = b.enabled;
+  if (typeof b.allowOrganizerVoiceChannels === 'boolean') cfg.allowOrganizerVoiceChannels = b.allowOrganizerVoiceChannels;
+  if (typeof b.blockUnauthorizedBots === 'boolean') cfg.blockUnauthorizedBots = b.blockUnauthorizedBots;
+  if (typeof b.blockUnauthorizedWebhooks === 'boolean') cfg.blockUnauthorizedWebhooks = b.blockUnauthorizedWebhooks;
+  if (typeof b.logChannelId === 'string') cfg.logChannelId = b.logChannelId.trim() || undefined;
+  if (b.maxBansPerMinute !== undefined) cfg.maxBansPerMinute = clamp(b.maxBansPerMinute, 1, 20, cfg.maxBansPerMinute);
+  if (b.maxKicksPerMinute !== undefined) cfg.maxKicksPerMinute = clamp(b.maxKicksPerMinute, 1, 20, cfg.maxKicksPerMinute);
+  if (b.maxTextChannelDeletesPerMinute !== undefined) {
+    cfg.maxTextChannelDeletesPerMinute = clamp(b.maxTextChannelDeletesPerMinute, 1, 20, cfg.maxTextChannelDeletesPerMinute);
+  }
+  if (b.maxVoiceChannelDeletesPerMinute !== undefined) {
+    cfg.maxVoiceChannelDeletesPerMinute = clamp(b.maxVoiceChannelDeletesPerMinute, 1, 30, cfg.maxVoiceChannelDeletesPerMinute);
+  }
+  if (b.maxRoleDeletesPerMinute !== undefined) {
+    cfg.maxRoleDeletesPerMinute = clamp(b.maxRoleDeletesPerMinute, 1, 20, cfg.maxRoleDeletesPerMinute);
+  }
+  if (b.punishment === 'strip_and_timeout' || b.punishment === 'strip_only' || b.punishment === 'kick') {
+    cfg.punishment = b.punishment;
+  }
+  if (Array.isArray(b.whitelistUserIds)) {
+    cfg.whitelistUserIds = [...new Set<string>(
+      b.whitelistUserIds
+        .map((x: unknown) => String(x).replace(/[<@!>\s]/g, ''))
+        .filter((id: string) => /^\d{17,21}$/.test(id))
+    )];
+  }
+  saveStore(store);
+  res.json({ ok: true, state: broadcastState(true) });
+});
+
 app.post('/api/reset', (_req: Request, res: Response) => {
   const store = loadStore();
   store.matches = {};
