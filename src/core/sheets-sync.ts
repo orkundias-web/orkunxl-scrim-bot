@@ -529,7 +529,7 @@ export function buildCsvExport(tab: 'skorlar' | 'slotlar' | 'genel'): { filename
 export function buildAppsScriptCode(siteOrigin: string): string {
   const store = loadStore();
   const webhookUrl = `${siteOrigin.replace(/\/+$/, '')}/api/sheets/webhook`;
-  const ownerEmail = store.sheets.ownerEmail || 'emresalam84@gmail.com';
+  const ownerEmail = store.sheets.ownerEmail || 'satorganization27@gmail.com';
   const syncSecret = store.sheets.syncSecret;
 
   return `// =========================================================================

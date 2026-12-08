@@ -105,7 +105,7 @@ export function createDefaultStore(): ScrimStoreData {
       maps: ['Erangel', 'Miramar', 'Erangel', 'Miramar'],
     },
     sheets: {
-      ownerEmail: 'emresalam84@gmail.com',
+      ownerEmail: 'satorganization27@gmail.com',
       spreadsheetUrl: '',
       spreadsheetId: '',
       appsScriptUrl: '',

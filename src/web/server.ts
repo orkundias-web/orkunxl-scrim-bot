@@ -59,7 +59,7 @@ const SESSION_COOKIE = 'sat_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
-const ADMIN_USER = (process.env.ADMIN_USER || 'emresalam84@gmail.com').trim();
+const ADMIN_USER = (process.env.ADMIN_USER || 'satorganization27@gmail.com').trim();
 const ADMIN_PASS = (process.env.ADMIN_PASS || '').trim();
 const AUTH_SECRET = (process.env.AUTH_SECRET || randomBytes(32).toString('hex')).trim();
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -676,7 +676,7 @@ app.put('/api/sheets/config', (req: Request, res: Response) => {
   const ownerEmail =
     typeof body.ownerEmail === 'string' && body.ownerEmail.trim()
       ? body.ownerEmail.trim()
-      : store.sheets.ownerEmail || 'emresalam84@gmail.com';
+      : store.sheets.ownerEmail || 'satorganization27@gmail.com';
   const rawSheetUrl = typeof body.spreadsheetUrl === 'string' ? body.spreadsheetUrl.trim() : '';
   const rawScriptUrl = typeof body.appsScriptUrl === 'string' ? body.appsScriptUrl.trim() : '';
 

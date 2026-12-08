@@ -263,7 +263,7 @@
       <div class="muted">Panele girmek için kullanıcı adı ve şifrenizi yazın. Giriş sonrası yayınlama ve kayıt işlemleri tekrar şifre sormaz.</div>
       <form id="loginForm" class="login-form" onsubmit="handleLogin(event)">
         <label class="field">Giriş E-Posta (ID)
-          <input id="loginUser" type="email" autocomplete="username" placeholder="emresalam84@gmail.com" required />
+          <input id="loginUser" type="email" autocomplete="username" placeholder="satorganization27@gmail.com" required />
         </label>
         <label class="field">Şifre
           <input id="loginPass" type="password" autocomplete="current-password" placeholder="Şifreniz" required />
@@ -459,7 +459,7 @@
         <div class="card">
           <div class="card-head">
             <h2 class="card-title">📊 Google Sheets Bağlantısı</h2>
-            <span class="status-dot ok" id="sheetsEmailPill">📧 emresalam84@gmail.com</span>
+            <span class="status-dot ok" id="sheetsEmailPill">📧 satorganization27@gmail.com</span>
           </div>
           <p class="muted" style="margin-top:0;">
             Google E-Tablo linkini buraya bağlayarak tüm slot, maç skoru ve oda işlemlerini <b>Google Sheets içinden de</b> yürütebilirsiniz.
@@ -468,7 +468,7 @@
 
           <div style="display:flex;flex-direction:column;gap:12px;">
             <label class="field">Bağlı Google Hesabı (Mail)
-              <input id="sheetsOwnerEmail" type="email" value="emresalam84@gmail.com" placeholder="emresalam84@gmail.com" />
+              <input id="sheetsOwnerEmail" type="email" value="satorganization27@gmail.com" placeholder="satorganization27@gmail.com" />
             </label>
             <label class="field">Google Sheets Linki
               <input id="sheetsUrlInput" type="url" placeholder="https://docs.google.com/spreadsheets/d/.../edit" />
@@ -512,7 +512,7 @@
             <button class="btn btn-green btn-sm" onclick="copyAppsScriptCode()">📋 Apps Script Kodunu Kopyala</button>
           </div>
           <ol class="muted" style="margin-top:0;padding-left:18px;line-height:1.6;">
-            <li><b>emresalam84@gmail.com</b> hesabıyla <b>sheets.new</b> üzerinden yeni bir Google Sheets açın ve linkini sola kaydedin.</li>
+            <li><b>satorganization27@gmail.com</b> hesabıyla <b>sheets.new</b> üzerinden yeni bir Google Sheets açın ve linkini sola kaydedin.</li>
             <li>Üst menüden <b>Uzantılar → Apps Script</b> tıklayın, içindeki kodu silip aşağıdaki hazır kodu yapıştırın ve kaydedin (<b>Ctrl+S</b>).</li>
             <li>Sheets sayfasını yenileyin: üstte <b>🦅 SAT Reji</b> menüsü çıkacak. İlk olarak <b>✨ Tabloyu Otomatik Kur (4 Sekme)</b> seçin; artık Sheet içinden tek tıkla <b>Web/OBS'e Gönder</b> ve <b>Discord Yayınla</b> çalıştırabilirsiniz!</li>
             <li><i>(Opsiyonel Tam Çift Yön):</i> Apps Script içinde <b>Dağıt → Yeni Dağıtım → Web Uygulaması</b> (Erişim: <i>Herkes</i>) seçip oluşan <code>.../exec</code> linkini sola yapıştırın.</li>
@@ -965,7 +965,7 @@
     }
 
     async function saveSheetsConfig() {
-      const ownerEmail = document.getElementById('sheetsOwnerEmail').value.trim() || 'emresalam84@gmail.com';
+      const ownerEmail = document.getElementById('sheetsOwnerEmail').value.trim() || 'satorganization27@gmail.com';
       const spreadsheetUrl = document.getElementById('sheetsUrlInput').value.trim();
       const appsScriptUrl = document.getElementById('sheetsScriptUrlInput').value.trim();
       const autoSync = document.getElementById('sheetsAutoSync').checked;
@@ -1082,7 +1082,7 @@
       const sh = state.store?.sheets || {};
       const activeId = document.activeElement?.id;
       if (activeId !== 'sheetsOwnerEmail') {
-        document.getElementById('sheetsOwnerEmail').value = sh.ownerEmail || 'emresalam84@gmail.com';
+        document.getElementById('sheetsOwnerEmail').value = sh.ownerEmail || 'satorganization27@gmail.com';
       }
       if (activeId !== 'sheetsUrlInput') {
         document.getElementById('sheetsUrlInput').value = sh.spreadsheetUrl || '';
@@ -1093,7 +1093,7 @@
       if (activeId !== 'sheetsAutoSync') {
         document.getElementById('sheetsAutoSync').checked = Boolean(sh.autoSync);
       }
-      document.getElementById('sheetsEmailPill').textContent = `📧 ${sh.ownerEmail || 'emresalam84@gmail.com'}`;
+      document.getElementById('sheetsEmailPill').textContent = `📧 ${sh.ownerEmail || 'satorganization27@gmail.com'}`;
       const topBtn = document.getElementById('topbarSheetsBtn');
       if (topBtn) {
         topBtn.textContent = sh.spreadsheetUrl ? '📊 Google Sheets (Bağlı)' : '📊 Google Sheets Bağla';
