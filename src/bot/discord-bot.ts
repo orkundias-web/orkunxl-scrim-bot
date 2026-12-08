@@ -27,6 +27,7 @@ import {
   type SlotTemplateId,
   type StandingsTemplateId,
 } from '../render/table-renderer.js';
+import { pullFromGoogleSheets } from '../core/sheets-sync.js';
 
 export interface BotStatus {
   state: 'disabled' | 'connecting' | 'ready' | 'error';
@@ -104,19 +105,20 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
   if (page === 'scrim') {
     return new EmbedBuilder()
       .setColor(0xd92626)
-      .setTitle('🏆 OrkunXL Bot — Scrim & Tablo Komutları')
+      .setTitle('🏆 OrkunXL Bot — Scrim & Tablo Komutları (!!)')
       .setDescription(
         [
           '**Komutsuz Logo Yükleme:** `#logo-yükleme` kanalına **Takım Adı** yazıp logo görseli ekleyin → otomatik kaydedilir.',
-          '`.logo-tara [#kanal]` — Eski logo kanalındaki tüm geçmiş logoları tek seferde içe aktarır',
-          '`.temizle` — Aktif scrim slot ve maç verilerini sıfırlar (logolar korunur)',
-          '`.tikbelirle <emoji>` — Check-in emojisini ayarlar (şu an: ' + store.channels.checkinEmoji + ')',
-          '`.pass #kanal [@rol]` — Emoji atan takımları slot listesine alır + rol verir',
-          '`slot` / `.slot` / `.slot2` — Kırmızı Slot PNG üretip `#scrim-slot` kanalına atar',
-          '`livescore` / `.livescore` / `.livescore2` — Mor/Turkuaz LiveScore PNG + `WİN` mesajını `#scrim-livescore` kanalına atar',
-          '`result` / `.result` / `.result2` — Kırmızı Final Result PNG + İlk 3 mesajını `#scrim-result` kanalına atar',
-          '`.odaşifre <şifre>` — Oda şifresini günceller',
-          '`.oda <maç_no> <oda_id> [#kanal]` — Oda bilgilerini renkli çubukla dağıtır',
+          '`!!logo-tara [#kanal]` — Eski logo kanalındaki tüm geçmiş logoları tek seferde içe aktarır',
+          '`!!temizle` — Aktif scrim slot ve maç verilerini sıfırlar (logolar korunur)',
+          '`!!tikbelirle <emoji>` — Check-in emojisini ayarlar (şu an: ' + store.channels.checkinEmoji + ')',
+          '`!!pass #kanal [@rol]` — Emoji atan takımları slot listesine alır + rol verir',
+          '`!!slot` / `!!slot2` — Kırmızı Slot PNG üretip `#scrim-slot` kanalına atar',
+          '`!!livescore` / `!!livescore2` — Mor/Turkuaz LiveScore PNG + `WİN` mesajını `#scrim-livescore` kanalına atar',
+          '`!!result` / `!!result2` — Kırmızı Final Result PNG + İlk 3 mesajını `#scrim-result` kanalına atar',
+          '`!!odaşifre <şifre>` — Oda şifresini günceller',
+          '`!!oda <maç_no> <oda_id> [#kanal]` — Oda bilgilerini renkli çubukla dağıtır',
+          '`!!sheets` — Bağlı Google Sheets tablosundan verileri çeker ve linki gösterir',
         ].join('\n')
       )
       .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
@@ -124,24 +126,25 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
   if (page === 'yonetim') {
     return new EmbedBuilder()
       .setColor(0x8b3dff)
-      .setTitle('🛡️ OrkunXL Bot — Kurulum & Yönetim')
+      .setTitle('🛡️ OrkunXL Bot — Kurulum & Yönetim (!!)')
       .setDescription(
         [
-          '`.kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal` — Hedef kanalları bağlar',
-          '`.logo-tara [#kanal]` — Eski `#丨logo-yükleme` kanalındaki tüm logoları çeker',
-          '`.rol-ayarla @ID PASS` — Oda bilgisi rolünü ayarlar',
-          '`.rolal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
-          '`.kilitle` / `.kilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
+          '`!!kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal` — Hedef kanalları bağlar',
+          '`!!logo-tara [#kanal]` — Eski `#丨logo-yükleme` kanalındaki tüm logoları çeker',
+          '`!!rol-ayarla @ID PASS` — Oda bilgisi rolünü ayarlar',
+          '`!!rolal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
+          '`!!kilitle` / `!!kilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
+          '`!!yardım` — Bu interaktif yardım menüsünü açar',
         ].join('\n')
       )
       .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
   }
   return new EmbedBuilder()
     .setColor(0xd92626)
-    .setTitle('🦅 OrkunXL Bot — Hızlı Yardım')
+    .setTitle('🦅 OrkunXL Bot — Hızlı Yardım (!!)')
     .setDescription(
       [
-        'Google E-Tablo gerektirmez, sonuçları doğrudan **hedef kanallara** yollar ve **Hızlı Reji** paneliyle eşzamanlı çalışır.',
+        'Tüm bot komutları **`!!`** ile başlar. **Web Reji**, **OBS Overlay** ve opsiyonel **Google Sheets** ile tam senkron çalışır.',
         '',
         `**Kayıtlı Takım / Logo:** ${store.teams.length}`,
         `**Aktif Slot:** ${store.slots.length} | **Girilen Maç:** ${Object.keys(store.matches).length}/${store.totalMatches || 4}`,
@@ -180,7 +183,6 @@ export async function publishSlotToDiscord(
 
   const roleMention = store.channels.idPassRoleId ? `<@&${store.channels.idPassRoleId}>` : '@ID PASS';
   const mapsText = store.room.maps.map((m) => m.toUpperCase()).join(' - ');
-  const bar = getBarAttachment('kirmizi.png');
 
   const lines = [
     `📅 **Tarih:** ${store.room.dateText} | ⏰ **Saat:** ${store.room.startTime} TR`,
@@ -192,7 +194,6 @@ export async function publishSlotToDiscord(
   }
 
   const files = [new AttachmentBuilder(png, { name: 'SAT_Slot.png' })];
-  if (bar) files.push(bar);
 
   await channel.send({ content: lines.join('\n'), files });
   return { ok: true, channelName: 'name' in channel ? String(channel.name) : targetId };
@@ -235,7 +236,6 @@ export async function publishStandingsToDiscord(
     .join(' · ');
 
   let content = '';
-  let barFile = 'kirmizi.png';
 
   if (isResult) {
     const top3 = standings.slice(0, 3);
@@ -248,7 +248,6 @@ export async function publishStandingsToDiscord(
       '',
       'Katılan tüm ekiplere teşekkür ederiz! @everyone',
     ].join('\n');
-    barFile = 'kirmizi.png';
   } else {
     const matchNums = Object.keys(store.matches).map(Number).sort((a, b) => a - b);
     const lastNum = matchNums[matchNums.length - 1] ?? matchCount;
@@ -259,12 +258,9 @@ export async function publishStandingsToDiscord(
       `🏆 **WİN:** \`${winner}\` | ${roleMention}`,
       ...(extraTop ? [`📋 **19–25. Sıralar:** ${extraTop}`] : []),
     ].join('\n');
-    barFile = template === 'livescore_turquoise' ? 'Turkuaz.png' : 'Mor.png';
   }
 
   const files = [new AttachmentBuilder(png, { name: isResult ? 'SAT_Result.png' : 'SAT_LiveScore.png' })];
-  const bar = getBarAttachment(barFile);
-  if (bar) files.push(bar);
 
   await channel.send({ content, files });
   return {
@@ -601,45 +597,79 @@ function hasManagePerm(msg: Message): boolean {
   );
 }
 
-const BARE_COMMANDS = new Set([
-  'livescore',
-  'livescore2',
-  'live',
-  'live-mavi',
-  'result',
-  'result2',
-  'sonuçlar',
-  'sonuclar',
-  'slot',
-  'slot2',
-  'slotlar',
-  'yardım',
-  'yardim',
-  'help',
-]);
+export async function refreshCommandGuideMessage(): Promise<{
+  ok: boolean;
+  channelName?: string;
+  error?: string;
+}> {
+  const store = loadStore();
+  const targetId = store.channels.commandChannelId;
+  const channel = await resolveSendableChannel(targetId);
+  if (!channel) {
+    return { ok: false, error: diagnoseMissingChannel('Komut', targetId) };
+  }
+
+  try {
+    if ('messages' in channel) {
+      const pinned = await channel.messages.fetchPinned().catch(() => null);
+      if (pinned) {
+        for (const m of pinned.values()) {
+          if (m.author.id === client?.user?.id) {
+            await m.unpin().catch(() => undefined);
+          }
+        }
+      }
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0xe11d48)
+      .setTitle('📌 OrkunXL Scrim Bot — Güncel !! Komut Rehberi')
+      .setDescription(
+        [
+          'Tüm Discord komutları artık **`!!`** ön eki ile çalışır (eski `.` komutları devre dışı bırakılmıştır):',
+          '',
+          '**📊 Tablo & Yayın Komutları**',
+          '• `!!livescore` — Mor LiveScore tablosunu yayınlar',
+          '• `!!livescore2` — Turkuaz LiveScore tablosunu yayınlar',
+          '• `!!result` — Kırmızı Final Result (logolu) tablosunu yayınlar',
+          '• `!!result2` — Kırmızı Final Result (logosuz) tablosunu yayınlar',
+          '• `!!slot` / `!!slot2` — Slot listesi görselini yayınlar',
+          '',
+          '**🎮 Oda, Check-in & Yönetim**',
+          '• `!!oda <maç_no> <oda_id> [#kanal]` — Oda ID & şifre dağıtır',
+          '• `!!odaşifre <şifre>` — Varsayılan oda şifresini değiştirir',
+          '• `!!pass #kanal [@rol]` — Check-in emoji atan takımları slota alır',
+          '• `!!tikbelirle <emoji>` — Check-in emojisini ayarlar',
+          '• `!!temizle` — Aktif maç ve slot listesini sıfırlar (logolar korunur)',
+          '• `!!logo-tara [#kanal]` — Geçmiş logoları çeker',
+          '• `!!rolal @rol` | `!!kilitle` | `!!kilitaç` | `!!kanal-ayarla` | `!!rol-ayarla`',
+          '',
+          '**📑 Google Sheets & Web Reji**',
+          '• `!!sheets` — Bağlı Google Sheets tablosundan verileri çeker ve linki atar',
+          '• `!!yardım` — Etkileşimli yardım butonlarını açar',
+          '• **Web Reji:** https://orkunxl.proje1.workers.dev',
+          '• **OBS Overlay (Şifresiz):** https://orkunxl.proje1.workers.dev/overlay.html',
+        ].join('\n')
+      )
+      .setFooter({ text: 'OrkunXL Bot · SAT Organization' });
+
+    const sent = await channel.send({ embeds: [embed] });
+    await sent.pin().catch(() => undefined);
+    return { ok: true, channelName: 'name' in channel ? String(channel.name) : targetId };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Komut rehberi güncellenemedi.' };
+  }
+}
 
 async function handleDotCommand(msg: Message): Promise<void> {
   const raw = msg.content.trim();
-  if (!raw) return;
+  if (!raw.startsWith('!!')) return;
 
   const store = loadStore();
-  const hasPrefix = raw.startsWith('.') || raw.startsWith('!');
-  let cmd = '';
-  let args: string[] = [];
-
-  if (hasPrefix) {
-    const parts = raw.slice(1).trim().split(/\s+/);
-    cmd = (parts[0] ?? '').toLowerCase();
-    args = parts.slice(1);
-  } else {
-    const firstWord = raw.split(/\s+/)[0]?.toLowerCase() ?? '';
-    const isCommandChannel = Boolean(store.channels.commandChannelId && msg.channelId === store.channels.commandChannelId);
-    const isSingleWordBare = raw.split(/\s+/).length === 1 && BARE_COMMANDS.has(firstWord) && hasManagePerm(msg);
-    if (!isCommandChannel && !isSingleWordBare) return;
-    if (!BARE_COMMANDS.has(firstWord)) return;
-    cmd = firstWord;
-    args = raw.split(/\s+/).slice(1);
-  }
+  const parts = raw.slice(2).trim().split(/\s+/);
+  const cmd = (parts[0] ?? '').toLowerCase();
+  const args = parts.slice(1);
+  if (!cmd) return;
 
   if (cmd === 'yardım' || cmd === 'yardim' || cmd === 'help') {
     await msg.reply({ embeds: [buildHelpEmbed('genel')], components: [buildHelpButtons()] });
@@ -652,7 +682,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const kind = (args[0] ?? '').toLowerCase();
     const ch = msg.mentions.channels.first();
     if (!ch) {
-      await msg.reply('Kullanım: `.kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal`');
+      await msg.reply('Kullanım: `!!kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal`');
       return;
     }
     if (kind === 'slot') store.channels.slotChannelId = ch.id;
@@ -687,7 +717,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'rol-ayarla') {
     const role = msg.mentions.roles.first();
     if (!role) {
-      await msg.reply('Kullanım: `.rol-ayarla @ID PASS`');
+      await msg.reply('Kullanım: `!!rol-ayarla @ID PASS`');
       return;
     }
     store.channels.idPassRoleId = role.id;
@@ -709,7 +739,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'tikbelirle') {
     const emoji = args[0];
     if (!emoji) {
-      await msg.reply('Kullanım: `.tikbelirle ✅`');
+      await msg.reply('Kullanım: `!!tikbelirle ✅`');
       return;
     }
     store.channels.checkinEmoji = emoji;
@@ -722,7 +752,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'odaşifre' || cmd === 'odasifre') {
     const pass = args.join(' ').trim();
     if (!pass) {
-      await msg.reply('Kullanım: `.odaşifre SAT123`');
+      await msg.reply('Kullanım: `!!odaşifre SAT123`');
       return;
     }
     store.room.password = pass;
@@ -737,11 +767,34 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const roomId = args[1];
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.passChannelId ?? msg.channelId;
     if (!Number.isInteger(matchNum) || matchNum < 1 || matchNum > 20 || !roomId) {
-      await msg.reply('Kullanım: `.oda <maç_no(1-20)> <oda_id> [#kanal]`');
+      await msg.reply('Kullanım: `!!oda <maç_no(1-20)> <oda_id> [#kanal]`');
       return;
     }
     const res = await publishRoomToDiscord(matchNum, roomId, targetCh);
     await msg.reply(res.ok ? `✅ Oda bilgisi <#${targetCh}> kanalına gönderildi.` : `❌ ${res.error}`);
+    return;
+  }
+
+  if (cmd === 'sheets' || cmd === 'tablo') {
+    if (!store.sheets.spreadsheetUrl && !store.sheets.appsScriptUrl) {
+      await msg.reply('📊 Henüz bağlı Google Sheets tablosu yok. Web Reji panelindeki **📊 Google Sheets** sekmesinden tabloyu bağlayabilirsiniz.');
+      return;
+    }
+    if (args[0]?.toLowerCase() === 'link' && store.sheets.spreadsheetUrl) {
+      await msg.reply(`📊 **Bağlı Google Sheets:** ${store.sheets.spreadsheetUrl}`);
+      return;
+    }
+    const waitMsg = await msg.reply('⏳ Google Sheets verileri senkronize ediliyor...');
+    const res = await pullFromGoogleSheets();
+    if (res.ok) {
+      notifyStoreChanged();
+      await waitMsg.edit(
+        `✅ Google Sheets verisi çekildi (${res.summary})!` +
+          (store.sheets.spreadsheetUrl ? `\n🔗 ${store.sheets.spreadsheetUrl}` : '')
+      );
+    } else {
+      await waitMsg.edit(`❌ ${res.error}`);
+    }
     return;
   }
 
@@ -786,7 +839,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const ch = msg.mentions.channels.first();
     const role = msg.mentions.roles.first();
     if (!ch || !ch.isTextBased()) {
-      await msg.reply('Kullanım: `.pass #check-in-kanalı [@rol]`');
+      await msg.reply('Kullanım: `!!pass #check-in-kanalı [@rol]`');
       return;
     }
     const msgs = await ch.messages.fetch({ limit: 80 });
@@ -828,7 +881,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'rolal') {
     const role = msg.mentions.roles.first();
     if (!role || !msg.guild) {
-      await msg.reply('Kullanım: `.rolal @ID PASS`');
+      await msg.reply('Kullanım: `!!rolal @ID PASS`');
       return;
     }
     await msg.guild.members.fetch().catch(() => undefined);
@@ -971,7 +1024,7 @@ export async function startDiscordBot(): Promise<BotStatus> {
           saveStore(store);
           notifyStoreChanged();
           await msg.react('✅').catch(() => undefined);
-          await msg.reply(`✅ **${newSlots.length}** takım slota alındı! Görsel için \`slot\` yazabilirsiniz.`);
+          await msg.reply(`✅ **${newSlots.length}** takım slota alındı! Görsel için \`!!slot\` yazabilirsiniz.`);
           return;
         }
       }

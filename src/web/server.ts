@@ -33,10 +33,23 @@ import {
   publishRoomToDiscord,
   publishSlotToDiscord,
   publishStandingsToDiscord,
+  refreshCommandGuideMessage,
   setOnStoreChanged,
   startDiscordBot,
   syncTeamLogoToDiscord,
 } from '../bot/discord-bot.js';
+import {
+  applySheetPayloadToStore,
+  buildAppsScriptCode,
+  buildCsvExport,
+  extractSpreadsheetId,
+  isValidPublishTemplate,
+  pullFromGoogleSheets,
+  pushToGoogleSheets,
+  scheduleAutoPushToSheets,
+  validateAppsScriptUrl,
+  type SheetSyncPayload,
+} from '../core/sheets-sync.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(PROJECT_ROOT, 'public');
@@ -46,7 +59,7 @@ const SESSION_COOKIE = 'sat_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 10;
-const ADMIN_USER = (process.env.ADMIN_USER || 'orkunxl').trim();
+const ADMIN_USER = (process.env.ADMIN_USER || 'emresalam84@gmail.com').trim();
 const ADMIN_PASS = (process.env.ADMIN_PASS || '').trim();
 const AUTH_SECRET = (process.env.AUTH_SECRET || randomBytes(32).toString('hex')).trim();
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
@@ -97,7 +110,7 @@ function verifySessionToken(token?: string): { username: string } | null {
       exp?: unknown;
     };
     if (typeof parsed.exp !== 'number' || parsed.exp <= Date.now()) return null;
-    if (typeof parsed.u !== 'string' || !safeEqual(parsed.u, ADMIN_USER)) return null;
+    if (typeof parsed.u !== 'string' || !safeEqual(parsed.u.toLowerCase(), ADMIN_USER.toLowerCase())) return null;
     return { username: ADMIN_USER };
   } catch {
     return null;
@@ -195,13 +208,16 @@ function buildFullState() {
   };
 }
 
-function broadcastState() {
+function broadcastState(skipSheetsAutoPush = false) {
   const state = buildFullState();
   io.to('admin').emit('state:update', state);
   io.to('overlay').emit('overlay:update', {
     activeTemplate: state.store.activeTemplate,
     updatedAt: state.updatedAt,
   });
+  if (!skipSheetsAutoPush) {
+    scheduleAutoPushToSheets();
+  }
   return state;
 }
 
@@ -275,7 +291,7 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
 
   const username = String(req.body?.username ?? '').trim();
   const password = String(req.body?.password ?? '');
-  if (!safeEqual(username, ADMIN_USER) || !safeEqual(password, ADMIN_PASS)) {
+  if (!safeEqual(username.toLowerCase(), ADMIN_USER.toLowerCase()) || !safeEqual(password, ADMIN_PASS)) {
     const nextCount = entry && entry.resetAt > now ? entry.count + 1 : 1;
     const resetAt = entry && entry.resetAt > now ? entry.resetAt : now + LOGIN_WINDOW_MS;
     loginAttempts.set(clientKey, { count: nextCount, resetAt });
@@ -304,6 +320,54 @@ app.get('/api/overlay/state', (_req: Request, res: Response) => {
     updatedAt: new Date().toISOString(),
   });
 });
+
+app.get('/api/sheets/webhook', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const store = loadStore();
+  const secret = String(req.headers['x-sheets-secret'] ?? req.query.secret ?? '').trim();
+  if (!secret || !safeEqual(secret, store.sheets.syncSecret)) {
+    res.status(401).json({ ok: false, error: 'Geçersiz webhook anahtarı (secret).' });
+    return;
+  }
+  const snap = getPublicSnapshot();
+  res.json({
+    ok: true,
+    title: snap.store.title,
+    season: snap.store.season,
+    totalMatches: snap.store.totalMatches,
+    slots: snap.store.slots,
+    room: snap.store.room,
+    matches: snap.store.matches,
+    standings: snap.standings,
+  });
+});
+
+app.post(
+  '/api/sheets/webhook',
+  asyncRoute(async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const store = loadStore();
+    const secret = String(req.headers['x-sheets-secret'] ?? req.body?.secret ?? '').trim();
+    if (!secret || !safeEqual(secret, store.sheets.syncSecret)) {
+      res.status(401).json({ ok: false, error: 'Geçersiz webhook anahtarı (secret).' });
+      return;
+    }
+
+    const applied = applySheetPayloadToStore((req.body ?? {}) as SheetSyncPayload);
+    const state = broadcastState(true);
+
+    let published: unknown = null;
+    const pub = req.body?.publish;
+    if (isValidPublishTemplate(pub)) {
+      published =
+        pub === 'slot_red' || pub === 'slot_red_v2'
+          ? await publishSlotToDiscord(pub)
+          : await publishStandingsToDiscord(pub);
+    }
+
+    res.json({ ok: true, ...applied, published, updatedAt: state.updatedAt });
+  })
+);
 
 app.get('/api/render/:template', async (req: Request, res: Response) => {
   const templateParam = String(req.params.template ?? 'livescore_purple') as TemplateType;
@@ -600,6 +664,113 @@ app.post('/api/discord/publish-room', asyncRoute(async (req: Request, res: Respo
   const result = await publishRoomToDiscord(matchNumber, roomId, chId || undefined);
   res.status(result.ok ? 200 : 400).json(result);
 }));
+
+app.post('/api/discord/refresh-guides', asyncRoute(async (_req: Request, res: Response) => {
+  const result = await refreshCommandGuideMessage();
+  res.status(result.ok ? 200 : 400).json(result);
+}));
+
+app.put('/api/sheets/config', (req: Request, res: Response) => {
+  const store = loadStore();
+  const body = req.body ?? {};
+  const ownerEmail =
+    typeof body.ownerEmail === 'string' && body.ownerEmail.trim()
+      ? body.ownerEmail.trim()
+      : store.sheets.ownerEmail || 'emresalam84@gmail.com';
+  const rawSheetUrl = typeof body.spreadsheetUrl === 'string' ? body.spreadsheetUrl.trim() : '';
+  const rawScriptUrl = typeof body.appsScriptUrl === 'string' ? body.appsScriptUrl.trim() : '';
+
+  let spreadsheetId = '';
+  if (rawSheetUrl) {
+    const id = extractSpreadsheetId(rawSheetUrl);
+    if (!id) {
+      res.status(400).json({
+        ok: false,
+        error: 'Geçerli bir Google Sheets linki girin (https://docs.google.com/spreadsheets/d/...).',
+      });
+      return;
+    }
+    spreadsheetId = id;
+  }
+
+  let appsScriptUrl = '';
+  if (rawScriptUrl) {
+    const valid = validateAppsScriptUrl(rawScriptUrl);
+    if (!valid) {
+      res.status(400).json({
+        ok: false,
+        error: 'Geçerli bir Apps Script linki girin (https://script.google.com/...).',
+      });
+      return;
+    }
+    appsScriptUrl = valid;
+  }
+
+  store.sheets.ownerEmail = ownerEmail;
+  store.sheets.spreadsheetUrl = rawSheetUrl;
+  store.sheets.spreadsheetId = spreadsheetId;
+  store.sheets.appsScriptUrl = appsScriptUrl;
+  if (typeof body.autoSync === 'boolean') {
+    store.sheets.autoSync = body.autoSync;
+  }
+  if (body.regenerateSecret === true) {
+    store.sheets.syncSecret = randomBytes(20).toString('hex');
+  }
+  saveStore(store);
+  res.json({ ok: true, state: broadcastState(true) });
+});
+
+app.post(
+  '/api/sheets/pull',
+  asyncRoute(async (_req: Request, res: Response) => {
+    const result = await pullFromGoogleSheets();
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    const state = broadcastState(true);
+    res.json({ ...result, state });
+  })
+);
+
+app.post(
+  '/api/sheets/push',
+  asyncRoute(async (_req: Request, res: Response) => {
+    const result = await pushToGoogleSheets();
+    if (!result.ok) {
+      res.status(400).json(result);
+      return;
+    }
+    res.json({ ...result, state: buildFullState() });
+  })
+);
+
+app.get('/api/sheets/apps-script', (req: Request, res: Response) => {
+  const store = loadStore();
+  const xfHost = String(req.headers['x-forwarded-host'] || '').split(',')[0]?.trim();
+  const host = xfHost || String(req.headers.host || '');
+  const origin =
+    host && !host.includes('localhost') && !host.includes('127.0.0.1') && !host.includes('trycloudflare.com')
+      ? `https://${host}`
+      : 'https://orkunxl.proje1.workers.dev';
+  const code = buildAppsScriptCode(origin);
+  res.json({
+    ok: true,
+    code,
+    ownerEmail: store.sheets.ownerEmail,
+    webhookUrl: `${origin}/api/sheets/webhook`,
+    syncSecret: store.sheets.syncSecret,
+  });
+});
+
+app.get('/api/sheets/export-csv', (req: Request, res: Response) => {
+  const rawTab = String(req.query.tab ?? 'genel').toLowerCase();
+  const tab = rawTab === 'skorlar' || rawTab === 'slotlar' ? rawTab : 'genel';
+  const { filename, csv } = buildCsvExport(tab);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.send(csv);
+});
 
 app.post('/api/reset', (_req: Request, res: Response) => {
   const store = loadStore();

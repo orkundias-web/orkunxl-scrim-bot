@@ -262,8 +262,8 @@
       <h1>SAT Organization · Reji Girişi</h1>
       <div class="muted">Panele girmek için kullanıcı adı ve şifrenizi yazın. Giriş sonrası yayınlama ve kayıt işlemleri tekrar şifre sormaz.</div>
       <form id="loginForm" class="login-form" onsubmit="handleLogin(event)">
-        <label class="field">Kullanıcı Adı (ID)
-          <input id="loginUser" type="text" autocomplete="username" placeholder="orkunxl" required />
+        <label class="field">Giriş E-Posta (ID)
+          <input id="loginUser" type="email" autocomplete="username" placeholder="emresalam84@gmail.com" required />
         </label>
         <label class="field">Şifre
           <input id="loginPass" type="password" autocomplete="current-password" placeholder="Şifreniz" required />
@@ -286,6 +286,7 @@
     </div>
     <div class="actions">
       <span id="botPill" class="status-dot off">Bot: Bağlanıyor...</span>
+      <button class="btn btn-sm btn-green" id="topbarSheetsBtn" onclick="openLinkedSheet()">📊 Google Sheets</button>
       <button class="btn btn-sm" onclick="copyOverlayUrl()">📺 OBS Linki</button>
       <button class="btn btn-sm btn-red" onclick="resetScrim()">🧹 Yeni Scrim</button>
       <button class="btn btn-sm" id="logoutBtn" onclick="handleLogout()">🚪 Çıkış</button>
@@ -296,6 +297,7 @@
     <button class="tab active" onclick="switchTab('matches', this)">⚡ Skor & Tablo</button>
     <button class="tab" onclick="switchTab('slots', this)">📋 Slot & Oda</button>
     <button class="tab" onclick="switchTab('teams', this)">🛡️ Logolar</button>
+    <button class="tab" data-tab="sheets" onclick="switchTab('sheets', this)">📊 Google Sheets</button>
     <button class="tab" onclick="switchTab('settings', this)">⚙️ Bot Kurulumu</button>
   </nav>
 
@@ -451,16 +453,88 @@
       </div>
     </section>
 
-    <!-- 4. BOT KURULUMU -->
+    <!-- 4. GOOGLE SHEETS -->
+    <section id="tab-sheets" class="panel">
+      <div class="split">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">📊 Google Sheets Bağlantısı</h2>
+            <span class="status-dot ok" id="sheetsEmailPill">📧 emresalam84@gmail.com</span>
+          </div>
+          <p class="muted" style="margin-top:0;">
+            Google E-Tablo linkini buraya bağlayarak tüm slot, maç skoru ve oda işlemlerini <b>Google Sheets içinden de</b> yürütebilirsiniz.
+            Discord'da <code>!!sheets</code> komutu doğrudan bu tabloyla eşleşir.
+          </p>
+
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <label class="field">Bağlı Google Hesabı (Mail)
+              <input id="sheetsOwnerEmail" type="email" value="emresalam84@gmail.com" placeholder="emresalam84@gmail.com" />
+            </label>
+            <label class="field">Google Sheets Linki
+              <input id="sheetsUrlInput" type="url" placeholder="https://docs.google.com/spreadsheets/d/.../edit" />
+            </label>
+            <label class="field">Apps Script Web App Linki (Çift Yönlü Yazma & Özel Tablo için)
+              <input id="sheetsScriptUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer;">
+              <input id="sheetsAutoSync" type="checkbox" style="width:16px;height:16px;" />
+              Otomatik Senkron (Web/Discord değişikliklerini Sheets'e anlık yaz)
+            </label>
+          </div>
+
+          <div class="actions" style="margin-top:14px;">
+            <button class="btn btn-red" onclick="saveSheetsConfig()">💾 Bağlantıyı Kaydet</button>
+            <button class="btn btn-green" onclick="openLinkedSheet()">🔗 Sheets'i Aç</button>
+            <a class="btn btn-purple" href="https://sheets.new" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">➕ Yeni Sheet Oluştur (sheets.new)</a>
+          </div>
+
+          <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;" />
+
+          <div class="actions">
+            <button class="btn btn-teal" style="flex:1;" onclick="pullFromSheets()">📥 Sheets'ten Veriyi Çek (Sheet → Web/OBS)</button>
+            <button class="btn btn-purple" style="flex:1;" onclick="pushToSheets()">📤 Web'den Sheets'e Yaz (Web → Sheet)</button>
+          </div>
+          <div id="sheetsSyncStatus" class="muted" style="margin-top:10px;padding:10px 12px;background:#0a0c11;border:1px solid var(--border);border-radius:10px;">
+            Henüz Google Sheets senkronu yapılmadı.
+          </div>
+
+          <div class="actions" style="margin-top:14px;">
+            <span class="muted" style="font-weight:700;">CSV Dışa Aktar:</span>
+            <button class="btn btn-sm" onclick="downloadSheetsCsv('skorlar')">📄 Skorlar CSV</button>
+            <button class="btn btn-sm" onclick="downloadSheetsCsv('slotlar')">📄 Slotlar CSV</button>
+            <button class="btn btn-sm" onclick="downloadSheetsCsv('genel')">📄 Genel Sıralama CSV</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">⚡ 1 Dakikada Çift Yönlü Kurulum (Code.gs)</h2>
+            <button class="btn btn-green btn-sm" onclick="copyAppsScriptCode()">📋 Apps Script Kodunu Kopyala</button>
+          </div>
+          <ol class="muted" style="margin-top:0;padding-left:18px;line-height:1.6;">
+            <li><b>emresalam84@gmail.com</b> hesabıyla <b>sheets.new</b> üzerinden yeni bir Google Sheets açın ve linkini sola kaydedin.</li>
+            <li>Üst menüden <b>Uzantılar → Apps Script</b> tıklayın, içindeki kodu silip aşağıdaki hazır kodu yapıştırın ve kaydedin (<b>Ctrl+S</b>).</li>
+            <li>Sheets sayfasını yenileyin: üstte <b>🦅 SAT Reji</b> menüsü çıkacak. İlk olarak <b>✨ Tabloyu Otomatik Kur (4 Sekme)</b> seçin; artık Sheet içinden tek tıkla <b>Web/OBS'e Gönder</b> ve <b>Discord Yayınla</b> çalıştırabilirsiniz!</li>
+            <li><i>(Opsiyonel Tam Çift Yön):</i> Apps Script içinde <b>Dağıt → Yeni Dağıtım → Web Uygulaması</b> (Erişim: <i>Herkes</i>) seçip oluşan <code>.../exec</code> linkini sola yapıştırın.</li>
+          </ol>
+          <textarea id="appsScriptPreview" readonly rows="15" style="width:100%;font-family:Consolas,monospace;font-size:12px;line-height:1.45;" placeholder="Kod yükleniyor..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. BOT KURULUMU -->
     <section id="tab-settings" class="panel">
       <div class="card">
         <div class="card-head">
           <h2 class="card-title">⚙️ Tek Tık Discord Kanal Bağlantısı</h2>
-          <button class="btn btn-green" onclick="autoConfigureDiscord()">🪄 SAT Kanallarını Otomatik Bul & Bağla</button>
+          <div class="actions">
+            <button class="btn btn-purple" onclick="refreshDiscordGuides()">📌 Discord Komut Rehberini Güncelle (!!)</button>
+            <button class="btn btn-green" onclick="autoConfigureDiscord()">🪄 SAT Kanallarını Otomatik Bul & Bağla</button>
+          </div>
         </div>
         <p class="muted" style="margin-top:0;">
           Karmaşık ID kopyalamaya gerek yok — yukarıdaki <b>Otomatik Bağla</b> tuşuna basın veya aşağıdan kanalları seçin.
-          Ayrıca Discord'da <code>#・komut-kullanma</code> kanalından <b>livescore</b>, <b>result</b>, <b>slot</b> yazmanız yeterli.
+          Discord'daki tüm bot komutları artık <code>!!</code> ile başlar: <b>!!livescore</b>, <b>!!livescore2</b>, <b>!!result</b>, <b>!!result2</b>, <b>!!slot</b>, <b>!!sheets</b>.
         </p>
 
         <div class="cfg-grid">
@@ -493,6 +567,15 @@
         <div class="actions" style="margin-top:16px;">
           <button class="btn btn-red" onclick="saveChannelSettings()">💾 Seçimleri Kaydet</button>
           <a class="btn btn-purple" href="/overlay.html" target="_blank" style="text-decoration:none;">📺 OBS Overlay Aç</a>
+        </div>
+
+        <div style="margin-top:18px;padding:14px;background:#0a0c11;border:1px solid var(--border);border-radius:12px;">
+          <div style="font-weight:800;margin-bottom:8px;">🤖 Güncel !! Discord Komut Özeti</div>
+          <div class="muted" style="line-height:1.7;">
+            <code>!!livescore</code> / <code>!!livescore2</code> · <code>!!result</code> / <code>!!result2</code> · <code>!!slot</code> / <code>!!slot2</code> ·
+            <code>!!oda &lt;maç&gt; &lt;id&gt;</code> · <code>!!odaşifre &lt;şifre&gt;</code> · <code>!!pass #kanal [@rol]</code> ·
+            <code>!!tikbelirle</code> · <code>!!temizle</code> · <code>!!logo-tara</code> · <code>!!sheets</code> · <code>!!yardım</code>
+          </div>
         </div>
       </div>
     </section>
@@ -528,8 +611,9 @@
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
       document.getElementById('tab-' + name).classList.add('active');
-      btn.classList.add('active');
+      if (btn) btn.classList.add('active');
       if (name === 'slots') refreshSlotPreview();
+      if (name === 'sheets') loadAppsScriptCode();
       if (name === 'settings') loadGuildChannels();
     }
 
@@ -869,6 +953,79 @@
       navigator.clipboard.writeText(url).then(() => showToast('OBS Overlay linki kopyalandı: ' + url));
     }
 
+    function openLinkedSheet() {
+      const url = appState?.store?.sheets?.spreadsheetUrl || document.getElementById('sheetsUrlInput')?.value?.trim();
+      if (url) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const tabBtn = document.querySelector('.tab[data-tab="sheets"]');
+      switchTab('sheets', tabBtn);
+      showToast('Henüz Google Sheets linki eklenmedi. Linki buraya yapıştırıp kaydedebilirsiniz.');
+    }
+
+    async function saveSheetsConfig() {
+      const ownerEmail = document.getElementById('sheetsOwnerEmail').value.trim() || 'emresalam84@gmail.com';
+      const spreadsheetUrl = document.getElementById('sheetsUrlInput').value.trim();
+      const appsScriptUrl = document.getElementById('sheetsScriptUrlInput').value.trim();
+      const autoSync = document.getElementById('sheetsAutoSync').checked;
+      const res = await fetch('/api/sheets/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ownerEmail, spreadsheetUrl, appsScriptUrl, autoSync }),
+      });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Sheets ayarları kaydedilemedi', true);
+      applyState(data.state);
+      loadAppsScriptCode();
+      showToast('Google Sheets bağlantısı kaydedildi!');
+    }
+
+    async function pullFromSheets() {
+      showToast('Google Sheets verileri çekiliyor...');
+      const res = await fetch('/api/sheets/pull', { method: 'POST' });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Veri çekilemedi', true);
+      if (data.state) applyState(data.state, true);
+      showToast(`Sheets'ten alındı: ${data.summary}`);
+    }
+
+    async function pushToSheets() {
+      showToast('Google Sheets tablosuna yazılıyor...');
+      const res = await fetch('/api/sheets/push', { method: 'POST' });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Yazılamadı', true);
+      if (data.state) applyState(data.state);
+      showToast(`Sheets güncellendi: ${data.summary}`);
+    }
+
+    async function loadAppsScriptCode() {
+      try {
+        const res = await fetch('/api/sheets/apps-script');
+        const data = await res.json();
+        if (data.ok && data.code) {
+          document.getElementById('appsScriptPreview').value = data.code;
+        }
+      } catch {}
+    }
+
+    function copyAppsScriptCode() {
+      const text = document.getElementById('appsScriptPreview').value;
+      if (!text) return showToast('Kod henüz yüklenmedi.', true);
+      navigator.clipboard.writeText(text).then(() => showToast('Apps Script kodu kopyalandı!'));
+    }
+
+    function downloadSheetsCsv(tab) {
+      window.open(`/api/sheets/export-csv?tab=${encodeURIComponent(tab)}`, '_blank');
+    }
+
+    async function refreshDiscordGuides() {
+      const res = await fetch('/api/discord/refresh-guides', { method: 'POST' });
+      const data = await res.json();
+      if (!data.ok) return showToast(data.error || 'Rehber güncellenemedi', true);
+      showToast(`Discord !! komut rehberi #${data.channelName} kanalında güncellendi!`);
+    }
+
     function applyState(state, forceRefresh = false) {
       const changed = forceRefresh || !lastUpdatedAt || state?.updatedAt !== lastUpdatedAt;
       if (state?.updatedAt) lastUpdatedAt = state.updatedAt;
@@ -921,6 +1078,39 @@
       document.getElementById('roomDate').value = state.store?.room?.dateText || '';
       document.getElementById('roomStart').value = state.store?.room?.startTime || '';
       document.getElementById('roomPass').value = state.store?.room?.password || '';
+
+      const sh = state.store?.sheets || {};
+      const activeId = document.activeElement?.id;
+      if (activeId !== 'sheetsOwnerEmail') {
+        document.getElementById('sheetsOwnerEmail').value = sh.ownerEmail || 'emresalam84@gmail.com';
+      }
+      if (activeId !== 'sheetsUrlInput') {
+        document.getElementById('sheetsUrlInput').value = sh.spreadsheetUrl || '';
+      }
+      if (activeId !== 'sheetsScriptUrlInput') {
+        document.getElementById('sheetsScriptUrlInput').value = sh.appsScriptUrl || '';
+      }
+      if (activeId !== 'sheetsAutoSync') {
+        document.getElementById('sheetsAutoSync').checked = Boolean(sh.autoSync);
+      }
+      document.getElementById('sheetsEmailPill').textContent = `📧 ${sh.ownerEmail || 'emresalam84@gmail.com'}`;
+      const topBtn = document.getElementById('topbarSheetsBtn');
+      if (topBtn) {
+        topBtn.textContent = sh.spreadsheetUrl ? '📊 Google Sheets (Bağlı)' : '📊 Google Sheets Bağla';
+        topBtn.title = sh.spreadsheetUrl || 'Google Sheets bağlantısını ayarla';
+      }
+      const syncEl = document.getElementById('sheetsSyncStatus');
+      if (syncEl) {
+        if (sh.lastSyncedAt) {
+          const dt = new Date(sh.lastSyncedAt).toLocaleString('tr-TR');
+          const dir = sh.lastSyncDirection === 'push' ? 'Web → Sheet' : 'Sheet → Web';
+          syncEl.textContent = `Son senkron (${dir}): ${dt}${sh.lastSyncSummary ? ' · ' + sh.lastSyncSummary : ''}`;
+        } else {
+          syncEl.textContent = sh.spreadsheetUrl
+            ? 'Tablo bağlı. "Veriyi Çek" veya Apps Script kurulumunu kullanabilirsiniz.'
+            : 'Henüz Google Sheets linki eklenmedi.';
+        }
+      }
 
       const editingMatchInput = document.activeElement?.closest('#matchRowsBody');
       if (!editingMatchInput && changed) {

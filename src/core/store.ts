@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { MatchRecord, StandingRow, TemplateType } from './types.js';
@@ -33,6 +34,18 @@ export interface RoomConfig {
   lastRoomId?: string;
 }
 
+export interface SheetsConfig {
+  ownerEmail: string;
+  spreadsheetUrl: string;
+  spreadsheetId: string;
+  appsScriptUrl: string;
+  syncSecret: string;
+  autoSync: boolean;
+  lastSyncedAt?: string;
+  lastSyncDirection?: 'pull' | 'push';
+  lastSyncSummary?: string;
+}
+
 export interface ScrimStoreData {
   title: string;
   season: string;
@@ -43,6 +56,7 @@ export interface ScrimStoreData {
   matches: Record<number, MatchRecord>;
   channels: ChannelConfig;
   room: RoomConfig;
+  sheets: SheetsConfig;
 }
 
 export const PROJECT_ROOT = process.cwd();
@@ -90,6 +104,14 @@ export function createDefaultStore(): ScrimStoreData {
       dateText: defaultDateText(),
       maps: ['Erangel', 'Miramar', 'Erangel', 'Miramar'],
     },
+    sheets: {
+      ownerEmail: 'emresalam84@gmail.com',
+      spreadsheetUrl: '',
+      spreadsheetId: '',
+      appsScriptUrl: '',
+      syncSecret: randomBytes(20).toString('hex'),
+      autoSync: false,
+    },
   };
 }
 
@@ -102,15 +124,23 @@ export function loadStore(): ScrimStoreData {
     if (fs.existsSync(STORE_FILE)) {
       const raw = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8')) as Partial<ScrimStoreData>;
       const def = createDefaultStore();
+      const hadSecret = Boolean(raw.sheets?.syncSecret);
       cachedStore = {
         ...def,
         ...raw,
         channels: { ...def.channels, ...(raw.channels ?? {}) },
         room: { ...def.room, ...(raw.room ?? {}) },
+        sheets: {
+          ...def.sheets,
+          ...(raw.sheets ?? {}),
+          ownerEmail: raw.sheets?.ownerEmail?.trim() || def.sheets.ownerEmail,
+          syncSecret: raw.sheets?.syncSecret?.trim() || def.sheets.syncSecret,
+        },
         teams: Array.isArray(raw.teams) ? raw.teams : [],
         slots: Array.isArray(raw.slots) ? raw.slots : [],
         matches: raw.matches && typeof raw.matches === 'object' ? raw.matches : {},
       };
+      if (!hadSecret) saveStore(cachedStore);
       return cachedStore;
     }
   } catch (err) {
