@@ -55,6 +55,15 @@ function notifyStoreChanged(): void {
 }
 
 export function getBotStatus(): BotStatus {
+  if (client && status.state === 'ready') {
+    const firstGuild = client.guilds.cache.first();
+    return {
+      ...status,
+      tag: client.user?.tag ?? status.tag,
+      guildCount: client.guilds.cache.size,
+      guildName: firstGuild?.name,
+    };
+  }
   return { ...status };
 }
 
@@ -64,10 +73,11 @@ function getBarAttachment(barFile: string): AttachmentBuilder | undefined {
 }
 
 function diagnoseMissingChannel(label: string, targetId?: string): string {
-  if (!client || status.state !== 'ready') {
+  const live = getBotStatus();
+  if (!client || live.state !== 'ready') {
     return 'OrkunXL Bot henüz Discord ağında hazır değil.';
   }
-  if (status.guildCount === 0) {
+  if (live.guildCount === 0) {
     return "OrkunXL Bot Discord'a bağlı ama henüz SAT Organization sunucusunun içinde değil! ErensiBOT bot korumasını geçici kapatıp botu sunucuya ekleyin.";
   }
   if (!targetId) {
@@ -364,12 +374,13 @@ export async function autoConfigureSatChannels(): Promise<{
   const passCh = findCh(['scrim', 'pass'], 'emulator');
   if (passCh) { store.channels.passChannelId = passCh.id; matched.push(`ID-Pass -> #${passCh.name}`); }
 
-  // Logo kanallari: OrkunXL > Exon > Bulut + extraLogoChannelIds
-  const logoCandidates = channels.filter((c) => norm(c.name).includes('logo') && norm(c.name).includes('yukle'));
+  // Logo kanallari: OrkunXL > Exon > Bulut + Scrim-Logo + extraLogoChannelIds
+  const logoCandidates = channels.filter((c) => norm(c.name).includes('logo'));
   const orkunxlLogo = logoCandidates.find((c) => norm(c.parentName).includes('orkunxl'));
   const exonLogo = logoCandidates.find((c) => norm(c.parentName).includes('exon'));
   const bulutLogo = logoCandidates.find((c) => norm(c.parentName).includes('bulut'));
-  const primaryLogo = orkunxlLogo ?? exonLogo ?? bulutLogo ?? logoCandidates[0];
+  const scrimLogo = logoCandidates.find((c) => norm(c.name).includes('scrim') && norm(c.name).includes('logo'));
+  const primaryLogo = orkunxlLogo ?? exonLogo ?? bulutLogo ?? scrimLogo ?? logoCandidates[0];
   if (primaryLogo) {
     store.channels.logoChannelId = primaryLogo.id;
     matched.push(`Logo -> #${primaryLogo.name} (${primaryLogo.parentName || 'Genel'})`);
@@ -807,7 +818,11 @@ export async function startDiscordBot(): Promise<BotStatus> {
       guildName: firstGuild?.name,
     };
     console.log(`[OrkunXL Bot] Baglandi: ${status.tag} (${status.guildCount} sunucu)`);
+    notifyStoreChanged();
   });
+
+  client.on('guildCreate', () => notifyStoreChanged());
+  client.on('guildDelete', () => notifyStoreChanged());
 
   client.on('interactionCreate', async (interaction) => {
     if (!interaction.isButton()) return;
