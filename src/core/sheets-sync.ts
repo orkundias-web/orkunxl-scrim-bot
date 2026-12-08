@@ -544,7 +544,11 @@ const SYNC_SECRET = ${JSON.stringify(syncSecret)};
 function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🦅 SAT Reji')
-    .addItem('✨ Tabloyu Otomatik Kur (4 Sekme)', 'kurulumYap')
+    .addItem('✨ Tabloyu Otomatik Kur', 'kurulumYap')
+    .addSeparator()
+    .addItem('➕ +1 Maç Ekle', 'macEkle')
+    .addItem('➖ Son Maçı Kaldır', 'macAzalt')
+    .addItem('🔢 Maç Sayısı Ayarla (1–20)', 'macSayisiAyarla')
     .addSeparator()
     .addItem('🚀 Web Siteye & OBS\\'e Gönder', 'webSiteyeGonder')
     .addItem('📢 Discord LiveScore Yayınla', 'discordLiveScoreYayinla')
@@ -553,6 +557,31 @@ function onOpen() {
     .addSeparator()
     .addItem('📥 Web Siteden Veriyi Çek', 'webSitedenCek')
     .addToUi();
+}
+
+function colLetter_(colIndex) {
+  let temp = colIndex;
+  let letter = '';
+  while (temp > 0) {
+    const rem = (temp - 1) % 26;
+    letter = String.fromCharCode(65 + rem) + letter;
+    temp = Math.floor((temp - rem - 1) / 26);
+  }
+  return letter;
+}
+
+function detectMatchCount_(sh) {
+  if (!sh || sh.getLastRow() < 1 || sh.getLastColumn() < 3) return 6;
+  const hdr = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  let maxM = 0;
+  for (let i = 0; i < hdr.length; i++) {
+    const m = String(hdr[i] || '').trim().match(/^(\d+)\.M\s*S[ıi]ra$/i);
+    if (m) {
+      const n = Number(m[1]);
+      if (n > maxM && n <= 20) maxM = n;
+    }
+  }
+  return maxM > 0 ? maxM : 6;
 }
 
 function getOrCreateSheet_(ss, name, headers) {
@@ -569,61 +598,145 @@ function getOrCreateSheet_(ss, name, headers) {
   return sh;
 }
 
-function setupGenelSiralama_(ss) {
-  const headers = [
-    'TAKIM ADI',
-    '1.M Sıra', '1.M Kill',
-    '2.M Sıra', '2.M Kill',
-    '3.M Sıra', '3.M Kill',
-    '4.M Sıra', '4.M Kill',
-    '5.M Sıra', '5.M Kill',
-    '6.M Sıra', '6.M Kill',
-    'WWCD', 'KİLL P.', 'SIRA P.', 'TOPLAM'
-  ];
+function setupGenelSiralama_(ss, targetMatches, skipRestore) {
   let sh = ss.getSheetByName('GENEL SIRALAMA');
   if (!sh) sh = ss.insertSheet('GENEL SIRALAMA');
 
-  sh.getRange(1, 1, 1, 17).setValues([headers]);
-  sh.getRange(1, 1, 1, 17).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
+  const currentCount = detectMatchCount_(sh);
+  const mCount = Math.max(1, Math.min(20, Number(targetMatches) || currentCount || 6));
+  const dataCols = 1 + mCount * 2;
+  const totalCols = dataCols + 4;
+
+  // Snapshot existing team + match entries before resizing columns
+  let savedRows = [];
+  let prevDataCols = 0;
+  if (!skipRestore && sh.getLastRow() > 1) {
+    prevDataCols = Math.min(1 + currentCount * 2, sh.getLastColumn());
+    if (prevDataCols >= 1) {
+      const rCount = Math.min(25, sh.getLastRow() - 1);
+      savedRows = sh.getRange(2, 1, rCount, prevDataCols).getValues();
+    }
+  }
+
+  if (sh.getMaxColumns() < totalCols) {
+    sh.insertColumnsAfter(sh.getMaxColumns(), totalCols - sh.getMaxColumns());
+  }
+  if (sh.getMaxColumns() > totalCols) {
+    sh.getRange(1, totalCols + 1, Math.max(26, sh.getLastRow()), sh.getMaxColumns() - totalCols).clear();
+  }
+
+  const headers = ['TAKIM ADI'];
+  for (let m = 1; m <= mCount; m++) {
+    headers.push(m + '.M Sıra', m + '.M Kill');
+  }
+  headers.push('WWCD', 'KİLL P.', 'SIRA P.', 'TOPLAM');
+
+  sh.getRange(1, 1, 1, totalCols).setValues([headers]);
+  sh.getRange(1, 1, 1, totalCols).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
   sh.getRange(1, 1, 1, 1).setBackground('#181b25');
-  sh.getRange(1, 2, 1, 2).setBackground('#e11d48');
-  sh.getRange(1, 4, 1, 2).setBackground('#9f1239');
-  sh.getRange(1, 6, 1, 2).setBackground('#e11d48');
-  sh.getRange(1, 8, 1, 2).setBackground('#9f1239');
-  sh.getRange(1, 10, 1, 2).setBackground('#e11d48');
-  sh.getRange(1, 12, 1, 2).setBackground('#9f1239');
-  sh.getRange(1, 14, 1, 4).setBackground('#059669');
+
+  const rankCols = [];
+  const killCols = [];
+  for (let m = 1; m <= mCount; m++) {
+    const startCol = 2 + (m - 1) * 2;
+    const isOdd = m % 2 === 1;
+    sh.getRange(1, startCol, 1, 2).setBackground(isOdd ? '#e11d48' : '#9f1239');
+    sh.getRange(2, startCol, 25, 2).setBackground(isOdd ? '#ffffff' : '#f8fafc');
+    rankCols.push(colLetter_(startCol));
+    killCols.push(colLetter_(startCol + 1));
+  }
+  sh.getRange(1, dataCols + 1, 1, 4).setBackground('#059669');
   sh.setFrozenRows(1);
   sh.setFrozenColumns(1);
 
-  const rankCols = ['B', 'D', 'F', 'H', 'J', 'L'];
+  sh.getRange(2, 1, 25, 1).setBackground('#ffffff').setFontColor('#0f172a').setFontWeight('bold').setHorizontalAlignment('left');
+  sh.getRange(2, 2, 25, mCount * 2).setFontColor('#0f172a').setFontWeight('normal').setHorizontalAlignment('center');
+
+  const killSumCol = colLetter_(dataCols + 2);
+  const placeSumCol = colLetter_(dataCols + 3);
   const formulas = [];
   for (let r = 2; r <= 26; r++) {
     const wwcd = '=' + rankCols.map(function(c){ return '(' + c + r + '=1)'; }).join('+');
-    const kill = '=N(C' + r + ')+N(E' + r + ')+N(G' + r + ')+N(I' + r + ')+N(K' + r + ')+N(M' + r + ')';
+    const kill = '=' + killCols.map(function(c){ return 'N(' + c + r + ')'; }).join('+');
     const place = '=' + rankCols.map(function(c){
       return '((' + c + r + '=1)*15+(' + c + r + '=2)*12+(' + c + r + '=3)*10+(' + c + r + '=4)*8+(' + c + r + '=5)*6+(' + c + r + '=6)*4+(' + c + r + '=7)*2+((' + c + r + '>=8)*(' + c + r + '<=12))*1)';
     }).join('+');
-    const total = '=O' + r + '+P' + r;
+    const total = '=' + killSumCol + r + '+' + placeSumCol + r;
     formulas.push([wwcd, kill, place, total]);
   }
-  sh.getRange(2, 14, 25, 4).setFormulas(formulas);
-  sh.getRange(2, 1, 25, 1).setFontWeight('bold');
-  sh.getRange(2, 2, 25, 12).setHorizontalAlignment('center');
-  sh.getRange(2, 4, 25, 2).setBackground('#f8fafc');
-  sh.getRange(2, 8, 25, 2).setBackground('#f8fafc');
-  sh.getRange(2, 12, 25, 2).setBackground('#f8fafc');
-  sh.getRange(2, 14, 25, 4).setBackground('#ecfdf5').setFontColor('#065f46').setFontWeight('bold').setHorizontalAlignment('center');
+  sh.getRange(2, dataCols + 1, 25, 4).setFormulas(formulas);
+  sh.getRange(2, dataCols + 1, 25, 4).setBackground('#ecfdf5').setFontColor('#065f46').setFontWeight('bold').setHorizontalAlignment('center');
 
   sh.setColumnWidth(1, 180);
-  for (let c = 2; c <= 13; c++) sh.setColumnWidth(c, 68);
-  for (let c = 14; c <= 17; c++) sh.setColumnWidth(c, 78);
+  for (let c = 2; c <= dataCols; c++) sh.setColumnWidth(c, 68);
+  for (let c = dataCols + 1; c <= totalCols; c++) sh.setColumnWidth(c, 78);
+
+  if (!skipRestore && savedRows.length > 0) {
+    sh.getRange(2, 1, 25, dataCols).clearContent();
+    const restored = savedRows.map(function(row) {
+      const out = new Array(dataCols).fill('');
+      const copyLen = Math.min(row.length, dataCols);
+      for (let i = 0; i < copyLen; i++) out[i] = row[i];
+      return out;
+    });
+    sh.getRange(2, 1, restored.length, dataCols).setValues(restored);
+  }
   return sh;
+}
+
+function setOdaMatchCount_(ss, mCount) {
+  const oda = ss.getSheetByName('ODA');
+  if (!oda || oda.getLastRow() < 2) return;
+  const vals = oda.getRange(2, 1, oda.getLastRow() - 1, 2).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    const k = String(vals[i][0] || '').trim().toLowerCase();
+    if (k.indexOf('maç sayısı') !== -1 || k.indexOf('mac sayisi') !== -1) {
+      oda.getRange(2 + i, 2).setValue(String(mCount));
+      return;
+    }
+  }
+}
+
+function macEkle() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('GENEL SIRALAMA');
+  const next = Math.min(20, detectMatchCount_(sh) + 1);
+  setupGenelSiralama_(ss, next, false);
+  setOdaMatchCount_(ss, next);
+  try { SpreadsheetApp.getUi().alert('✅ Maç sayısı ' + next + ' maça çıkarıldı!'); } catch (e) {}
+}
+
+function macAzalt() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('GENEL SIRALAMA');
+  const next = Math.max(1, detectMatchCount_(sh) - 1);
+  setupGenelSiralama_(ss, next, false);
+  setOdaMatchCount_(ss, next);
+  try { SpreadsheetApp.getUi().alert('✅ Maç sayısı ' + next + ' maça düşürüldü.'); } catch (e) {}
+}
+
+function macSayisiAyarla() {
+  const ui = SpreadsheetApp.getUi();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName('GENEL SIRALAMA');
+  const curr = detectMatchCount_(sh);
+  const resp = ui.prompt('Maç Sayısı Ayarla', 'Kaç maç oynanacak? (1 ile 20 arası yazın, şu an: ' + curr + ')', ui.ButtonSet.OK_CANCEL);
+  if (resp.getSelectedButton() !== ui.Button.OK) return;
+  const n = Math.floor(Number(resp.getResponseText()));
+  if (!n || n < 1 || n > 20) {
+    ui.alert('❌ Lütfen 1 ile 20 arasında geçerli bir sayı yazın.');
+    return;
+  }
+  setupGenelSiralama_(ss, n, false);
+  setOdaMatchCount_(ss, n);
+  ui.alert('✅ Tablo ' + n + ' maçlık olarak güncellendi!');
 }
 
 function kurulumYap() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const genel = setupGenelSiralama_(ss);
+  const sh = ss.getSheetByName('GENEL SIRALAMA');
+  const mCount = sh ? detectMatchCount_(sh) : 6;
+  const genel = setupGenelSiralama_(ss, mCount, false);
   getOrCreateSheet_(ss, 'SLOTLAR', ['Slot', 'Takım Adı']);
   const oda = getOrCreateSheet_(ss, 'ODA', ['Ayar', 'Değer']);
   if (oda.getLastRow() <= 1) {
@@ -634,7 +747,7 @@ function kurulumYap() {
       ['Bekleme', '6'],
       ['Haritalar', 'Erangel, Miramar, Erangel, Miramar'],
       ['Oda ID', ''],
-      ['Maç Sayısı', '6']
+      ['Maç Sayısı', String(mCount)]
     ]);
   }
 
@@ -650,7 +763,7 @@ function kurulumYap() {
   } catch (e) {}
 
   try {
-    SpreadsheetApp.getUi().alert('✅ 6 maçlık otomatik GENEL SIRALAMA tablosu hazır! Sadece Takım Adı, Sıra ve Kill yazmanız yeterli.');
+    SpreadsheetApp.getUi().alert('✅ ' + mCount + ' maçlık otomatik GENEL SIRALAMA tablosu hazır! Üst menüden maç sayısını 1–20 arası artırıp azaltabilirsiniz.');
   } catch (e) {}
 }
 
@@ -669,14 +782,16 @@ function readSheetData_() {
   const byMatch = {};
   let maxMatchFound = 0;
   const genelSh = ss.getSheetByName('GENEL SIRALAMA');
+  const mCount = detectMatchCount_(genelSh);
   if (genelSh && genelSh.getLastRow() > 1) {
+    const dataCols = Math.min(1 + mCount * 2, genelSh.getLastColumn());
     const numRows = Math.min(25, genelSh.getLastRow() - 1);
-    const vals = genelSh.getRange(2, 1, numRows, 13).getValues();
+    const vals = genelSh.getRange(2, 1, numRows, dataCols).getValues();
     for (let i = 0; i < vals.length; i++) {
       const row = vals[i];
       const teamName = String(row[0] || '').trim();
       if (!teamName) continue;
-      for (let m = 1; m <= 6; m++) {
+      for (let m = 1; m <= mCount; m++) {
         const rankRaw = row[(m - 1) * 2 + 1];
         const killRaw = row[(m - 1) * 2 + 2];
         const hasRank = rankRaw !== '' && rankRaw !== null && Number(rankRaw) >= 1;
@@ -692,7 +807,7 @@ function readSheetData_() {
   }
 
   const room = {};
-  let totalMatches = Math.max(4, maxMatchFound);
+  let totalMatches = Math.max(mCount, maxMatchFound, 4);
   const odaSh = ss.getSheetByName('ODA');
   if (odaSh && odaSh.getLastRow() > 1) {
     const vals = odaSh.getRange(2, 1, odaSh.getLastRow() - 1, 2).getValues();
@@ -707,7 +822,7 @@ function readSheetData_() {
       else if (k.indexOf('harita') !== -1) room.maps = v.split(',').map(function(x){ return x.trim(); }).filter(Boolean);
       else if (k.indexOf('oda id') !== -1) room.lastRoomId = v;
       else if (k.indexOf('maç sayısı') !== -1 || k.indexOf('mac sayisi') !== -1) {
-        totalMatches = Math.max(maxMatchFound, Number(v) || 4);
+        totalMatches = Math.max(maxMatchFound, Number(v) || mCount);
       }
     }
   }
@@ -715,7 +830,7 @@ function readSheetData_() {
   return {
     secret: SYNC_SECRET,
     ownerEmail: OWNER_EMAIL,
-    totalMatches: totalMatches,
+    totalMatches: Math.min(20, totalMatches),
     slots: slots,
     matches: Object.keys(byMatch).map(function(k){ return byMatch[k]; }),
     room: room
@@ -757,8 +872,11 @@ function webSitedenCek() {
 
 function writePayloadToSheets_(data) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sh = setupGenelSiralama_(ss);
-  sh.getRange(2, 1, 25, 13).clearContent();
+  const existingSh = ss.getSheetByName('GENEL SIRALAMA');
+  let targetMatches = detectMatchCount_(existingSh);
+  if (Number(data.totalMatches) > targetMatches) {
+    targetMatches = Math.min(20, Number(data.totalMatches));
+  }
 
   const teamMap = {};
   const orderedTeams = [];
@@ -774,7 +892,8 @@ function writePayloadToSheets_(data) {
     Object.keys(data.matches).forEach(function(k) {
       const m = data.matches[k];
       const mNo = Number((m && m.matchNumber) || k);
-      if (!m || !Array.isArray(m.teams) || mNo < 1 || mNo > 6) return;
+      if (!m || !Array.isArray(m.teams) || mNo < 1 || mNo > 20) return;
+      if (mNo > targetMatches) targetMatches = Math.min(20, mNo);
       m.teams.forEach(function(t) {
         if (!t || !t.teamName) return;
         if (!teamMap[t.teamName]) {
@@ -786,17 +905,21 @@ function writePayloadToSheets_(data) {
     });
   }
 
+  const sh = setupGenelSiralama_(ss, targetMatches, true);
+  const dataCols = 1 + targetMatches * 2;
+  sh.getRange(2, 1, 25, dataCols).clearContent();
+
   if (orderedTeams.length > 0) {
     const rows = orderedTeams.slice(0, 25).map(function(name) {
       const row = [name];
-      for (let m = 1; m <= 6; m++) {
+      for (let m = 1; m <= targetMatches; m++) {
         const entry = teamMap[name][m];
         row.push(entry ? entry.rank : '');
         row.push(entry ? entry.kills : '');
       }
       return row;
     });
-    sh.getRange(2, 1, rows.length, 13).setValues(rows);
+    sh.getRange(2, 1, rows.length, dataCols).setValues(rows);
   }
 
   if (Array.isArray(data.slots)) {
