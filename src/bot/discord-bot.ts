@@ -272,7 +272,9 @@ export async function publishRoomToDiscord(
   store.room.lastRoomId = roomId;
   saveStore(store);
 
-  const mapName = store.room.maps[Math.max(0, Math.min(3, matchNumber - 1))] ?? 'Erangel';
+  const mapsList = store.room.maps.length > 0 ? store.room.maps : ['Erangel', 'Miramar'];
+  const mapName = mapsList[(Math.max(1, matchNumber) - 1) % mapsList.length] ?? 'Erangel';
+  const totalMatches = store.totalMatches || 4;
   const roleMention = store.channels.idPassRoleId ? `<@&${store.channels.idPassRoleId}>` : '@ID PASS';
 
   const embed = new EmbedBuilder()
@@ -280,7 +282,7 @@ export async function publishRoomToDiscord(
     .setTitle(`🦅 ${store.title}`)
     .setDescription(
       [
-        `**Match:** ${mapName} \`${matchNumber}/4\``,
+        `**Match:** ${mapName} \`${matchNumber}/${totalMatches}\``,
         `**Room ID:** \`${roomId}\``,
         `**Pass:** \`${store.room.password}\``,
         `**Start:** ${store.room.startTime} TR · **Bekleme:** ${store.room.waitMinutes} Dakika`,

@@ -248,12 +248,7 @@
             </div>
           </div>
 
-          <div class="match-bar">
-            <button class="mpill active" data-m="1" onclick="selectMatch(1)">1. Maç</button>
-            <button class="mpill" data-m="2" onclick="selectMatch(2)">2. Maç</button>
-            <button class="mpill" data-m="3" onclick="selectMatch(3)">3. Maç</button>
-            <button class="mpill" data-m="4" onclick="selectMatch(4)">4. Maç (Final)</button>
-          </div>
+          <div class="match-bar" id="matchBar"></div>
 
           <div id="quickPasteBox" style="display:none;margin-bottom:12px;padding:12px;background:#0a0c11;border:1px solid var(--border);border-radius:10px;">
             <div class="muted" style="margin-bottom:6px;">Alt alta <b>TAKIM KİLL</b> yazıp yapıştırın (Örn: <code>NEVER 10</code>):</div>
@@ -351,10 +346,7 @@
           <hr style="border:0;border-top:1px solid var(--border);margin:18px 0;" />
           <div class="card-head"><h2 class="card-title">🔑 Oda ID / Şifre Dağıt</h2></div>
           <div class="actions">
-            <select id="roomMatchNo">
-              <option value="1">1. Maç</option><option value="2">2. Maç</option>
-              <option value="3">3. Maç</option><option value="4">4. Maç</option>
-            </select>
+            <select id="roomMatchNo"></select>
             <input id="roomIdInput" placeholder="Oda ID (örn: 4829104)" style="flex:1;" />
             <button class="btn btn-purple" onclick="publishRoomDiscord()">📢 #scrim-pass'a At</button>
           </div>
@@ -446,6 +438,7 @@
   <script>
     let appState = null;
     let activeMatch = 1;
+    let totalMatches = 4;
     let activeTpl = 'livescore_purple';
     let guildMeta = { channels: [], roles: [] };
     const PLACEMENT = [15,12,10,8,6,4,2,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0];
@@ -512,9 +505,52 @@
       });
     }
 
+    function renderMatchBar() {
+      const bar = document.getElementById('matchBar');
+      const matches = appState?.store?.matches || {};
+      let html = '';
+      for (let m = 1; m <= totalMatches; m++) {
+        const isDone = Boolean(matches[m]) ? ' done' : '';
+        const isAct = m === activeMatch ? ' active' : '';
+        const label = m === totalMatches ? `${m}. Maç (Final)` : `${m}. Maç`;
+        html += `<button class="mpill${isAct}${isDone}" data-m="${m}" onclick="selectMatch(${m})">${label}</button>`;
+      }
+      if (totalMatches < 20) {
+        html += `<button class="btn btn-sm btn-green" onclick="changeTotalMatches(1)" title="Maç Ekle">+ Maç Ekle</button>`;
+      }
+      if (totalMatches > 1) {
+        html += `<button class="btn btn-sm" onclick="changeTotalMatches(-1)" title="Son Maçı Azalt">−</button>`;
+      }
+      bar.innerHTML = html;
+
+      const roomSel = document.getElementById('roomMatchNo');
+      const prevVal = roomSel.value || '1';
+      let opts = '';
+      for (let m = 1; m <= totalMatches; m++) {
+        opts += `<option value="${m}">${m}. Maç</option>`;
+      }
+      roomSel.innerHTML = opts;
+      if (Number(prevVal) <= totalMatches) roomSel.value = prevVal;
+    }
+
+    async function changeTotalMatches(delta) {
+      const next = Math.max(1, Math.min(20, totalMatches + delta));
+      if (next === totalMatches) return;
+      totalMatches = next;
+      if (activeMatch > totalMatches) activeMatch = totalMatches;
+      const res = await fetch('/api/session', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ totalMatches: next }),
+      });
+      const data = await res.json();
+      if (data.ok) applyState(data.state);
+      showToast(`Maç sayısı ${next} olarak güncellendi.`);
+    }
+
     function selectMatch(m) {
       activeMatch = m;
-      document.querySelectorAll('.mpill').forEach(p => p.classList.toggle('active', Number(p.dataset.m) === m));
+      renderMatchBar();
       buildMatchTable();
     }
 
@@ -775,9 +811,9 @@
         pill.textContent = '● Bot Çevrimdışı (Web Reji Aktif)';
       }
 
-      document.querySelectorAll('.mpill').forEach(p => {
-        p.classList.toggle('done', Boolean(state.store?.matches?.[Number(p.dataset.m)]));
-      });
+      totalMatches = Math.max(1, Math.min(20, Number(state.store?.totalMatches) || 4));
+      if (activeMatch > totalMatches) activeMatch = totalMatches;
+      renderMatchBar();
 
       if (state.store?.activeTemplate) {
         activeTpl = state.store.activeTemplate;

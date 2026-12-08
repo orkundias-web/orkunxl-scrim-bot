@@ -73,7 +73,7 @@ function broadcastState() {
 function parseMatchNumber(raw: string | string[] | undefined): number | null {
   const val = Array.isArray(raw) ? raw[0] : raw;
   const n = Number(val);
-  if (!Number.isInteger(n) || n < 1 || n > 12) return null;
+  if (!Number.isInteger(n) || n < 1 || n > 20) return null;
   return n;
 }
 
@@ -106,9 +106,13 @@ app.get('/api/state', (_req: Request, res: Response) => {
 
 app.patch('/api/session', (req: Request, res: Response) => {
   const store = loadStore();
-  const { title, season, activeTemplate, channels } = req.body ?? {};
+  const { title, season, totalMatches, activeTemplate, channels } = req.body ?? {};
   if (typeof title === 'string' && title.trim()) store.title = title.trim();
   if (typeof season === 'string' && season.trim()) store.season = season.trim();
+  if (totalMatches !== undefined) {
+    const n = Number(totalMatches);
+    if (Number.isInteger(n) && n >= 1 && n <= 20) store.totalMatches = n;
+  }
   if (typeof activeTemplate === 'string' && activeTemplate.trim()) {
     store.activeTemplate = activeTemplate.trim() as TemplateType;
   }
@@ -244,13 +248,14 @@ app.post('/api/matches/:matchNumber/quick-parse', (req: Request, res: Response) 
   const warnings = validateMatch(teams);
   const match: MatchRecord = {
     matchNumber,
-    mapName: mapName || store.room.maps[Math.min(3, matchNumber - 1)] || 'Erangel',
+    mapName: mapName || store.room.maps[(matchNumber - 1) % store.room.maps.length] || 'Erangel',
     teams,
     warnings,
     createdAt: new Date().toISOString(),
   };
   store.matches[matchNumber] = match;
-  store.activeTemplate = Object.keys(store.matches).length >= 4 ? 'result_red' : 'livescore_purple';
+  if (matchNumber > (store.totalMatches || 4)) store.totalMatches = Math.min(20, matchNumber);
+  store.activeTemplate = Object.keys(store.matches).length >= (store.totalMatches || 4) ? 'result_red' : 'livescore_purple';
   saveStore(store);
   res.json({ ok: true, match, warnings, state: broadcastState() });
 });
@@ -279,13 +284,14 @@ app.put('/api/matches/:matchNumber', (req: Request, res: Response) => {
   const warnings = validateMatch(teams);
   const match: MatchRecord = {
     matchNumber,
-    mapName: String(req.body?.mapName || store.room.maps[Math.min(3, matchNumber - 1)] || 'Erangel'),
+    mapName: String(req.body?.mapName || store.room.maps[(matchNumber - 1) % store.room.maps.length] || 'Erangel'),
     teams,
     warnings,
     createdAt: new Date().toISOString(),
   };
   store.matches[matchNumber] = match;
-  store.activeTemplate = Object.keys(store.matches).length >= 4 ? 'result_red' : 'livescore_purple';
+  if (matchNumber > (store.totalMatches || 4)) store.totalMatches = Math.min(20, matchNumber);
+  store.activeTemplate = Object.keys(store.matches).length >= (store.totalMatches || 4) ? 'result_red' : 'livescore_purple';
   saveStore(store);
   res.json({ ok: true, match, warnings, state: broadcastState() });
 });

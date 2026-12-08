@@ -29,13 +29,14 @@ export interface RoomConfig {
   waitMinutes: number;
   startTime: string; // e.g. "20:30"
   dateText: string;  // e.g. "08.12.2026"
-  maps: [string, string, string, string];
+  maps: string[];
   lastRoomId?: string;
 }
 
 export interface ScrimStoreData {
   title: string;
   season: string;
+  totalMatches: number;
   activeTemplate: TemplateType;
   teams: SavedTeam[];
   slots: Array<{ slotNumber: number; teamName: string }>; // slotNumber 2..25 (#3..#22 go on image, others in text)
@@ -66,6 +67,7 @@ export function createDefaultStore(): ScrimStoreData {
   return {
     title: 'SAT EMULATOR SERIES',
     season: 'SEZON 4',
+    totalMatches: 4,
     activeTemplate: 'livescore_purple',
     teams: [],
     slots: [],
