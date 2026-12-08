@@ -5,4 +5,11 @@ dist/
 audit-reports/
 data/
 out/
+pages-dist/
 *.log
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example

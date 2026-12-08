@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "orkundias",
+  "main": "worker-proxy.js",
+  "compatibility_date": "2026-12-03",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "pages-dist",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "BACKEND_URL": "https://apparatus-architect-timely-fluid.trycloudflare.com"
+  }
+}

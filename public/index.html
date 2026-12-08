@@ -434,7 +434,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/socket.io/socket.io.js"></script>
+  <script src="/socket.io/socket.io.js" onerror="window.__noSocketIo=true"></script>
   <script>
     let appState = null;
     let activeMatch = 1;
@@ -852,8 +852,16 @@
       refreshPreviews();
     }
 
-    const socket = io();
-    socket.on('state:update', (s) => applyState(s));
+    if (typeof io !== 'undefined' && !window.__noSocketIo) {
+      const socket = io();
+      socket.on('state:update', (s) => applyState(s));
+    } else {
+      setInterval(() => {
+        if (!document.hidden && !document.activeElement?.matches('input,textarea,select')) {
+          fetch('/api/state').then(r => r.json()).then(applyState).catch(() => {});
+        }
+      }, 4000);
+    }
     fetch('/api/state').then(r => r.json()).then(applyState);
   </script>
 </body>
