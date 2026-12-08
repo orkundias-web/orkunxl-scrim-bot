@@ -71,6 +71,9 @@ export function createDefaultStore(): ScrimStoreData {
     slots: [],
     matches: {},
     channels: {
+      logoChannelId: '1579655998983901265',
+      slotInputChannelId: '1579656101966909603',
+      commandChannelId: '1579656165422399509',
       checkinEmoji: '✅',
     },
     room: {

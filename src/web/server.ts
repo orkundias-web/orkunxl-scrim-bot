@@ -32,7 +32,9 @@ import {
   publishRoomToDiscord,
   publishSlotToDiscord,
   publishStandingsToDiscord,
+  setOnStoreChanged,
   startDiscordBot,
+  syncTeamLogoToDiscord,
 } from '../bot/discord-bot.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -125,6 +127,9 @@ app.post('/api/teams', upload.single('logo'), (req: Request, res: Response) => {
   }
   const ext = req.file?.originalname ? path.extname(req.file.originalname) : '.png';
   const team = upsertTeam(name, req.file?.buffer, ext);
+  if (team.logoFile) {
+    void syncTeamLogoToDiscord(team.name, path.join(LOGOS_DIR, team.logoFile));
+  }
   res.json({ ok: true, team, state: broadcastState() });
 });
 
@@ -139,7 +144,10 @@ app.post('/api/teams/bulk', upload.array('logos', 40), (req: Request, res: Respo
     const ext = path.extname(f.originalname || '.png') || '.png';
     const teamName = path.basename(f.originalname || 'TAKIM', ext).trim();
     if (!teamName) continue;
-    upsertTeam(teamName, f.buffer, ext);
+    const team = upsertTeam(teamName, f.buffer, ext);
+    if (team.logoFile) {
+      void syncTeamLogoToDiscord(team.name, path.join(LOGOS_DIR, team.logoFile));
+    }
     added.push(teamName);
   }
   res.json({ ok: true, count: added.length, teams: added, state: broadcastState() });
@@ -371,6 +379,7 @@ app.post('/api/reset', (_req: Request, res: Response) => {
 });
 
 loadStore();
+setOnStoreChanged(() => broadcastState());
 startDiscordBot()
   .then(() => {
     setTimeout(() => broadcastState(), 2500);

@@ -16,6 +16,7 @@ import {
 import {
   getPublicSnapshot,
   loadStore,
+  LOGOS_DIR,
   PROJECT_ROOT,
   saveStore,
   upsertTeam,
@@ -39,6 +40,19 @@ const BARS_DIR = path.join(PROJECT_ROOT, 'assets', 'bars');
 
 let client: Client | null = null;
 let status: BotStatus = { state: 'disabled', guildCount: 0 };
+let onStoreChangedCb: (() => void) | null = null;
+
+export function setOnStoreChanged(cb: () => void): void {
+  onStoreChangedCb = cb;
+}
+
+function notifyStoreChanged(): void {
+  try {
+    onStoreChangedCb?.();
+  } catch {
+    // ignore callback errors
+  }
+}
 
 export function getBotStatus(): BotStatus {
   return { ...status };
@@ -47,6 +61,19 @@ export function getBotStatus(): BotStatus {
 function getBarAttachment(barFile: string): AttachmentBuilder | undefined {
   const p = path.join(BARS_DIR, barFile);
   return fs.existsSync(p) ? new AttachmentBuilder(p, { name: barFile }) : undefined;
+}
+
+function diagnoseMissingChannel(label: string, targetId?: string): string {
+  if (!client || status.state !== 'ready') {
+    return 'OrkunXL Bot henüz Discord ağında hazır değil.';
+  }
+  if (status.guildCount === 0) {
+    return "OrkunXL Bot Discord'a bağlı ama henüz SAT Organization sunucusunun içinde değil! ErensiBOT bot korumasını geçici kapatıp botu sunucuya ekleyin.";
+  }
+  if (!targetId) {
+    return `${label} kanalı seçili değil! '⚙️ Bot Kurulumu' sekmesinden '🪄 SAT Kanallarını Otomatik Bul & Bağla' tuşuna basın.`;
+  }
+  return `${label} kanalına (${targetId}) erişilemedi. Botun kanalı görme/yazma izni olduğundan emin olun.`;
 }
 
 async function resolveSendableChannel(channelId?: string): Promise<SendableChannels | null> {
@@ -132,7 +159,7 @@ export async function publishSlotToDiscord(
   const targetId = overrideChannelId ?? store.channels.slotChannelId;
   const channel = await resolveSendableChannel(targetId);
   if (!channel) {
-    return { ok: false, error: 'Bot bağlı değil veya Slot kanalı ayarlı değil (.kanal-ayarla slot #kanal).' };
+    return { ok: false, error: diagnoseMissingChannel('Slot', targetId) };
   }
 
   const png = await renderSlotListPng(store.slots, { template });
@@ -185,9 +212,7 @@ export async function publishStandingsToDiscord(
   if (!channel) {
     return {
       ok: false,
-      error: isResult
-        ? 'Bot bağlı değil veya Result kanalı ayarlı değil (.kanal-ayarla result #kanal).'
-        : 'Bot bağlı değil veya LiveScore kanalı ayarlı değil (.kanal-ayarla livescore #kanal).',
+      error: diagnoseMissingChannel(isResult ? 'Result' : 'LiveScore', targetId),
     };
   }
 
@@ -241,7 +266,7 @@ export async function publishRoomToDiscord(
   const targetId = overrideChannelId ?? store.channels.passChannelId;
   const channel = await resolveSendableChannel(targetId);
   if (!channel) {
-    return { ok: false, error: 'Bot bağlı değil veya ID-Pass kanalı ayarlı değil (.kanal-ayarla pass #kanal).' };
+    return { ok: false, error: diagnoseMissingChannel('ID-Pass', targetId) };
   }
 
   store.room.lastRoomId = roomId;
@@ -367,9 +392,33 @@ export async function autoConfigureSatChannels(): Promise<{
   return { ok: true, matched };
 }
 
-export async function importAllHistoricalLogos(limitPerChannel = 300): Promise<{
+export async function syncTeamLogoToDiscord(
+  teamName: string,
+  logoFilePath?: string
+): Promise<boolean> {
+  const store = loadStore();
+  const targetId = store.channels.logoChannelId;
+  const channel = await resolveSendableChannel(targetId);
+  if (!channel) return false;
+  if (!logoFilePath || !fs.existsSync(logoFilePath)) return false;
+
+  try {
+    const ext = path.extname(logoFilePath) || '.png';
+    const att = new AttachmentBuilder(logoFilePath, { name: `logo${ext}` });
+    await channel.send({ content: `${teamName}`, files: [att] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function importAllHistoricalLogos(
+  limitPerChannel = 300,
+  mirrorToPrimary = true
+): Promise<{
   ok: boolean;
   totalImported: number;
+  mirroredCount: number;
   details: string[];
   error?: string;
 }> {
@@ -379,26 +428,45 @@ export async function importAllHistoricalLogos(limitPerChannel = 300): Promise<{
     return {
       ok: false,
       totalImported: 0,
+      mirroredCount: 0,
       details: [],
       error: 'Logo kanalı ayarlı değil. Önce "Kanalları Otomatik Bağla" butonuna basın.',
     };
   }
   let totalImported = 0;
+  let mirroredCount = 0;
   const details: string[] = [];
   for (const id of ids) {
     const r = await importLogosFromChannel(id, limitPerChannel);
     if (r.ok) {
       totalImported += r.importedCount;
       details.push(`#${r.channelName}: ${r.importedCount} logo`);
+      if (mirrorToPrimary && store.channels.logoChannelId && id !== store.channels.logoChannelId) {
+        for (const tName of r.importedTeams) {
+          const team = store.teams.find((t) => t.name === tName);
+          if (team?.logoFile) {
+            const ok = await syncTeamLogoToDiscord(team.name, path.join(LOGOS_DIR, team.logoFile));
+            if (ok) mirroredCount++;
+          }
+        }
+      }
     }
   }
-  return { ok: true, totalImported, details };
+  notifyStoreChanged();
+  return { ok: true, totalImported, mirroredCount, details };
 }
 
 export async function importLogosFromChannel(
   channelId?: string,
   limit = 300
-): Promise<{ ok: boolean; importedCount: number; scannedMessages: number; channelName?: string; error?: string }> {
+): Promise<{
+  ok: boolean;
+  importedCount: number;
+  importedTeams: string[];
+  scannedMessages: number;
+  channelName?: string;
+  error?: string;
+}> {
   const store = loadStore();
   const targetId = channelId ?? store.channels.logoChannelId;
   const channel = await resolveSendableChannel(targetId);
@@ -406,8 +474,9 @@ export async function importLogosFromChannel(
     return {
       ok: false,
       importedCount: 0,
+      importedTeams: [],
       scannedMessages: 0,
-      error: 'Bot bağlı değil veya Logo kanalı ayarlı değil (.kanal-ayarla logo #kanal).',
+      error: diagnoseMissingChannel('Logo', targetId),
     };
   }
 
@@ -423,6 +492,7 @@ export async function importLogosFromChannel(
   }
 
   let importedCount = 0;
+  const importedTeams = new Set<string>();
   // Process oldest to newest so newer logos for same team overwrite older ones
   for (const m of [...collected].reverse()) {
     if (m.attachments.size === 0) continue;
@@ -434,16 +504,19 @@ export async function importLogosFromChannel(
       if (!resp.ok) continue;
       const buf = Buffer.from(await resp.arrayBuffer());
       const ext = path.extname(att.name || '.png') || '.png';
-      upsertTeam(teamName, buf, ext);
+      const saved = upsertTeam(teamName, buf, ext);
+      importedTeams.add(saved.name);
       importedCount++;
     } catch {
       // Skip broken attachment URL
     }
   }
 
+  notifyStoreChanged();
   return {
     ok: true,
     importedCount,
+    importedTeams: [...importedTeams],
     scannedMessages: collected.length,
     channelName: 'name' in channel ? String(channel.name) : targetId,
   };
@@ -763,8 +836,9 @@ export async function startDiscordBot(): Promise<BotStatus> {
           const buf = Buffer.from(await resp.arrayBuffer());
           const ext = path.extname(att.name || '.png') || '.png';
           upsertTeam(teamName, buf, ext);
+          notifyStoreChanged();
           await msg.react('✅').catch(() => undefined);
-          await msg.reply(`✅ **${teamName}** logosu kaydedildi!`);
+          await msg.reply(`✅ **${teamName}** logosu kaydedildi ve Web Reji ile eşitlendi!`);
           return;
         }
       }
@@ -794,6 +868,7 @@ export async function startDiscordBot(): Promise<BotStatus> {
           }
           store.slots = newSlots.sort((a, b) => a.slotNumber - b.slotNumber);
           saveStore(store);
+          notifyStoreChanged();
           await msg.react('✅').catch(() => undefined);
           await msg.reply(`✅ **${newSlots.length}** takım slota alındı! Görsel için \`slot\` yazabilirsiniz.`);
           return;
