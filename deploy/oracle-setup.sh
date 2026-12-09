@@ -56,14 +56,16 @@ if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
 fi
 
 # Uygulama kodu ve veriler
-echo "==> [5/6] Repo ve veriler kuruluyor ($APP_DIR)..."
+echo "==> [5/6] Uygulama kodu ve veriler kuruluyor ($APP_DIR)..."
 mkdir -p "$APP_DIR"
-git config --global --add safe.directory "$APP_DIR" || true
-if [ -d "$APP_DIR/.git" ]; then
+if [ -f /tmp/sat-app.tar.gz ]; then
+  tar -xzf /tmp/sat-app.tar.gz -C "$APP_DIR"
+  rm -f /tmp/sat-app.tar.gz
+elif [ -d "$APP_DIR/.git" ]; then
+  git config --global --add safe.directory "$APP_DIR" || true
   git -C "$APP_DIR" fetch origin
   git -C "$APP_DIR" reset --hard origin/master
 else
-  rm -rf "$APP_DIR"
   git clone "$REPO_URL" "$APP_DIR"
 fi
 

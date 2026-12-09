@@ -34,6 +34,16 @@ if (Test-Path "data\store.json") {
   if ($LASTEXITCODE -ne 0) { throw "store.json gonderilemedi." }
 }
 
+$TempAppTar = Join-Path $env:TEMP "sat-app.tar.gz"
+if (Test-Path $TempAppTar) { Remove-Item $TempAppTar -Force }
+$AppItems = @("src", "public", "assets", "package.json")
+if (Test-Path "package-lock.json") { $AppItems += "package-lock.json" }
+& tar.exe -czf $TempAppTar @AppItems
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $TempAppTar)) { throw "sat-app.tar.gz olusturulamadi." }
+& scp @SshOpts $TempAppTar "${Target}:/tmp/sat-app.tar.gz"
+Remove-Item $TempAppTar -Force -ErrorAction SilentlyContinue
+if ($LASTEXITCODE -ne 0) { throw "sat-app.tar.gz gonderilemedi." }
+
 $TempTar = Join-Path $env:TEMP "sat-logos.tar.gz"
 if (Test-Path "data\logos") {
   if (Test-Path $TempTar) { Remove-Item $TempTar -Force }
