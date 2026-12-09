@@ -464,7 +464,7 @@
           </div>
           <p class="muted" style="margin-top:0;">
             Google E-Tablo linkini buraya bağlayarak tüm slot, maç skoru ve oda işlemlerini <b>Google Sheets içinden de</b> yürütebilirsiniz.
-            Discord'da <code>!!sheets</code> komutu doğrudan bu tabloyla eşleşir.
+            Discord'da <code>!heets</code> komutu doğrudan bu tabloyla eşleşir.
           </p>
 
           <div style="display:flex;flex-direction:column;gap:12px;">
@@ -529,13 +529,13 @@
         <div class="card-head">
           <h2 class="card-title">⚙️ Tek Tık Discord Kanal Bağlantısı</h2>
           <div class="actions">
-            <button class="btn btn-purple" onclick="refreshDiscordGuides()">📌 Discord Komut Rehberini Güncelle (!!)</button>
+            <button class="btn btn-purple" onclick="refreshDiscordGuides()">📌 Discord Komut Rehberini Güncelle (!)</button>
             <button class="btn btn-green" onclick="autoConfigureDiscord()">🪄 SAT Kanallarını Otomatik Bul & Bağla</button>
           </div>
         </div>
         <p class="muted" style="margin-top:0;">
           Karmaşık ID kopyalamaya gerek yok — yukarıdaki <b>Otomatik Bağla</b> tuşuna basın veya aşağıdan kanalları seçin.
-          Discord'daki tüm bot komutları artık <code>!!</code> ile başlar: <b>!!livescore</b>, <b>!!livescore2</b>, <b>!!result</b>, <b>!!result2</b>, <b>!!slot</b>, <b>!!sheets</b>.
+          Discord'daki tüm bot komutları artık <code>!</code> ile başlar: <b>!ivescore</b>, <b>!ivescore2</b>, <b>!esult</b>, <b>!esult2</b>, <b>!lot</b>, <b>!heets</b>.
         </p>
 
         <div class="cfg-grid">
@@ -571,11 +571,11 @@
         </div>
 
         <div style="margin-top:18px;padding:14px;background:#0a0c11;border:1px solid var(--border);border-radius:12px;">
-          <div style="font-weight:800;margin-bottom:8px;">🤖 Güncel !! Discord Komut Özeti</div>
+          <div style="font-weight:800;margin-bottom:8px;">🤖 Güncel ! Discord Komut Özeti</div>
           <div class="muted" style="line-height:1.7;">
-            <code>!!livescore</code> / <code>!!livescore2</code> · <code>!!result</code> / <code>!!result2</code> · <code>!!slot</code> / <code>!!slot2</code> ·
-            <code>!!oda &lt;maç&gt; &lt;id&gt;</code> · <code>!!odaşifre &lt;şifre&gt;</code> · <code>!!pass #kanal [@rol]</code> ·
-            <code>!!tikbelirle</code> · <code>!!temizle</code> · <code>!!logo-tara</code> · <code>!!sheets</code> · <code>!!antiscam</code> · <code>!!yardım</code>
+            <code>!ivescore</code> / <code>!ivescore2</code> · <code>!esult</code> / <code>!esult2</code> · <code>!lot</code> / <code>!lot2</code> ·
+            <code>!da &lt;maç&gt; &lt;id&gt;</code> · <code>!daşifre &lt;şifre&gt;</code> · <code>!ass #kanal [@rol]</code> ·
+            <code>!ikbelirle</code> · <code>!emizle</code> · <code>!ogo-tara</code> · <code>!heets</code> · <code>!ntiscam</code> · <code>!ardım</code>
           </div>
         </div>
       </div>
@@ -630,7 +630,7 @@
         </div>
         <p class="muted" style="margin-top:0;">
           Toplu ban, kick, metin kanalı/rol silme, izinsiz bot ekleme ve webhook spamını anında durdurur; saldırganın tehlikeli rollerini söker.
-          Organizatörlerin scrim ses kanalı açmasına hiçbir şekilde dokunmaz; ses kanalı silme limiti ayrı ve esnektir. (<code>!!guard</code>)
+          Organizatörlerin scrim ses kanalı açmasına hiçbir şekilde dokunmaz; ses kanalı silme limiti ayrı ve esnektir. (<code>!uard</code>)
         </p>
 
         <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px;">
@@ -1140,7 +1140,7 @@
       const res = await fetch('/api/discord/refresh-guides', { method: 'POST' });
       const data = await res.json();
       if (!data.ok) return showToast(data.error || 'Rehber güncellenemedi', true);
-      showToast(`Discord !! komut rehberi #${data.channelName} kanalında güncellendi!`);
+      showToast(`Discord ! komut rehberi #${data.channelName} kanalında güncellendi!`);
     }
 
     async function saveAntiScamSettings() {

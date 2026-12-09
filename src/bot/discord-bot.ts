@@ -111,20 +111,20 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
   if (page === 'scrim') {
     return new EmbedBuilder()
       .setColor(0xd92626)
-      .setTitle('🏆 Sat Organizasyon — Scrim & Tablo Komutları (!!)')
+      .setTitle('🏆 Sat Organizasyon — Scrim & Tablo Komutları (!)')
       .setDescription(
         [
           '**Komutsuz Logo Yükleme:** `#logo-yükleme` kanalına **Takım Adı** yazıp logo görseli ekleyin → otomatik kaydedilir.',
-          '`!!logo-tara [#kanal]` — Eski logo kanalındaki tüm geçmiş logoları tek seferde içe aktarır',
-          '`!!temizle` — Aktif scrim slot ve maç verilerini sıfırlar (logolar korunur)',
-          '`!!tikbelirle <emoji>` — Check-in emojisini ayarlar (şu an: ' + store.channels.checkinEmoji + ')',
-          '`!!pass #kanal [@rol]` — Emoji atan takımları slot listesine alır + rol verir',
-          '`!!slot` / `!!slot2` — Kırmızı Slot PNG üretip `#scrim-slot` kanalına atar',
-          '`!!livescore` / `!!livescore2` — Mor/Turkuaz LiveScore PNG + `WİN` mesajını `#scrim-livescore` kanalına atar',
-          '`!!result` / `!!result2` — Kırmızı Final Result PNG + İlk 3 mesajını `#scrim-result` kanalına atar',
-          '`!!odaşifre <şifre>` — Oda şifresini günceller',
-          '`!!oda <maç_no> <oda_id> [#kanal]` — Oda bilgilerini renkli çubukla dağıtır',
-          '`!!sheets` — Bağlı Google Sheets tablosundan verileri çeker ve linki gösterir',
+          '`!ogo-tara [#kanal]` — Eski logo kanalındaki tüm geçmiş logoları tek seferde içe aktarır',
+          '`!emizle` — Aktif scrim slot ve maç verilerini sıfırlar (logolar korunur)',
+          '`!ikbelirle <emoji>` — Check-in emojisini ayarlar (şu an: ' + store.channels.checkinEmoji + ')',
+          '`!ass #kanal [@rol]` — Emoji atan takımları slot listesine alır + rol verir',
+          '`!lot` / `!lot2` — Kırmızı Slot PNG üretip `#scrim-slot` kanalına atar',
+          '`!ivescore` / `!ivescore2` — Mor/Turkuaz LiveScore PNG + `WİN` mesajını `#scrim-livescore` kanalına atar',
+          '`!esult` / `!esult2` — Kırmızı Final Result PNG + İlk 3 mesajını `#scrim-result` kanalına atar',
+          '`!daşifre <şifre>` — Oda şifresini günceller',
+          '`!da <maç_no> <oda_id> [#kanal]` — Oda bilgilerini renkli çubukla dağıtır',
+          '`!heets` — Bağlı Google Sheets tablosundan verileri çeker ve linki gösterir',
         ].join('\n')
       )
       .setFooter({ text: 'Sat Organizasyon' });
@@ -132,27 +132,27 @@ function buildHelpEmbed(page: 'genel' | 'scrim' | 'yonetim'): EmbedBuilder {
   if (page === 'yonetim') {
     return new EmbedBuilder()
       .setColor(0x8b3dff)
-      .setTitle('🛡️ Sat Organizasyon — Kurulum & Yönetim (!!)')
+      .setTitle('🛡️ Sat Organizasyon — Kurulum & Yönetim (!)')
       .setDescription(
         [
-          '`!!kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal` — Hedef kanalları bağlar',
-          '`!!logo-tara [#kanal]` — Eski `#丨logo-yükleme` kanalındaki tüm logoları çeker',
-          '`!!rol-ayarla @ID PASS` — Oda bilgisi rolünü ayarlar',
-          '`!!rolal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
-          '`!!kilitle` / `!!kilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
-          '`!!antiscam [aç|kapat|durum]` — Reklam/dolandırıcılık korumasını yönetir',
-          '`!!guard [aç|kapat|ekle @üye|çıkar @üye]` — Scrim uyumlu Anti-Nuke korumasını yönetir',
-          '`!!yardım` — Bu interaktif yardım menüsünü açar',
+          '`!anal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal` — Hedef kanalları bağlar',
+          '`!ogo-tara [#kanal]` — Eski `#丨logo-yükleme` kanalındaki tüm logoları çeker',
+          '`!ol-ayarla @ID PASS` — Oda bilgisi rolünü ayarlar',
+          '`!olal @rol` — Belirtilen rolü tüm üyelerden toplu alır',
+          '`!ilitle` / `!ilitaç` — Bulunulan kanalı `@everyone` için kilitler / açar',
+          '`!ntiscam [aç|kapat|durum]` — Reklam/dolandırıcılık korumasını yönetir',
+          '`!uard [aç|kapat|ekle @üye|çıkar @üye]` — Scrim uyumlu Anti-Nuke korumasını yönetir',
+          '`!ardım` — Bu interaktif yardım menüsünü açar',
         ].join('\n')
       )
       .setFooter({ text: 'Sat Organizasyon' });
   }
   return new EmbedBuilder()
     .setColor(0xd92626)
-    .setTitle('🦅 Sat Organizasyon — Hızlı Yardım (!!)')
+    .setTitle('🦅 Sat Organizasyon — Hızlı Yardım (!)')
     .setDescription(
       [
-        'Tüm bot komutları **`!!`** ile başlar. **Web Reji**, **OBS Overlay** ve opsiyonel **Google Sheets** ile tam senkron çalışır.',
+        'Tüm bot komutları **`!`** ile başlar. **Web Reji**, **OBS Overlay** ve opsiyonel **Google Sheets** ile tam senkron çalışır.',
         '',
         `**Kayıtlı Takım / Logo:** ${store.teams.length}`,
         `**Aktif Slot:** ${store.slots.length} | **Girilen Maç:** ${Object.keys(store.matches).length}/${store.totalMatches || 4}`,
@@ -631,30 +631,30 @@ export async function refreshCommandGuideMessage(): Promise<{
 
     const embed = new EmbedBuilder()
       .setColor(0xe11d48)
-      .setTitle('📌 Sat Organizasyon — Güncel !! Komut Rehberi')
+      .setTitle('📌 Sat Organizasyon — Güncel ! Komut Rehberi')
       .setDescription(
         [
-          'Tüm Discord komutları artık **`!!`** ön eki ile çalışır (eski `.` komutları devre dışı bırakılmıştır):',
+          'Tüm Discord komutları artık **`!`** ön eki ile çalışır (eski `.` komutları devre dışı bırakılmıştır):',
           '',
           '**📊 Tablo & Yayın Komutları**',
-          '• `!!livescore` — Mor LiveScore tablosunu yayınlar',
-          '• `!!livescore2` — Turkuaz LiveScore tablosunu yayınlar',
-          '• `!!result` — Kırmızı Final Result (logolu) tablosunu yayınlar',
-          '• `!!result2` — Kırmızı Final Result (logosuz) tablosunu yayınlar',
-          '• `!!slot` / `!!slot2` — Slot listesi görselini yayınlar',
+          '• `!ivescore` — Mor LiveScore tablosunu yayınlar',
+          '• `!ivescore2` — Turkuaz LiveScore tablosunu yayınlar',
+          '• `!esult` — Kırmızı Final Result (logolu) tablosunu yayınlar',
+          '• `!esult2` — Kırmızı Final Result (logosuz) tablosunu yayınlar',
+          '• `!lot` / `!lot2` — Slot listesi görselini yayınlar',
           '',
           '**🎮 Oda, Check-in & Yönetim**',
-          '• `!!oda <maç_no> <oda_id> [#kanal]` — Oda ID & şifre dağıtır',
-          '• `!!odaşifre <şifre>` — Varsayılan oda şifresini değiştirir',
-          '• `!!pass #kanal [@rol]` — Check-in emoji atan takımları slota alır',
-          '• `!!tikbelirle <emoji>` — Check-in emojisini ayarlar',
-          '• `!!temizle` — Aktif maç ve slot listesini sıfırlar (logolar korunur)',
-          '• `!!logo-tara [#kanal]` — Geçmiş logoları çeker',
-          '• `!!rolal @rol` | `!!kilitle` | `!!kilitaç` | `!!kanal-ayarla` | `!!rol-ayarla`',
+          '• `!da <maç_no> <oda_id> [#kanal]` — Oda ID & şifre dağıtır',
+          '• `!daşifre <şifre>` — Varsayılan oda şifresini değiştirir',
+          '• `!ass #kanal [@rol]` — Check-in emoji atan takımları slota alır',
+          '• `!ikbelirle <emoji>` — Check-in emojisini ayarlar',
+          '• `!emizle` — Aktif maç ve slot listesini sıfırlar (logolar korunur)',
+          '• `!ogo-tara [#kanal]` — Geçmiş logoları çeker',
+          '• `!olal @rol` | `!ilitle` | `!ilitaç` | `!anal-ayarla` | `!ol-ayarla`',
           '',
           '**📑 Google Sheets & Web Reji**',
-          '• `!!sheets` — Bağlı Google Sheets tablosundan verileri çeker ve linki atar',
-          '• `!!yardım` — Etkileşimli yardım butonlarını açar',
+          '• `!heets` — Bağlı Google Sheets tablosundan verileri çeker ve linki atar',
+          '• `!ardım` — Etkileşimli yardım butonlarını açar',
           '• **Web Reji:** https://orkunxl.proje1.workers.dev',
           '• **OBS Overlay (Şifresiz):** https://orkunxl.proje1.workers.dev/overlay.html',
         ].join('\n')
@@ -671,10 +671,10 @@ export async function refreshCommandGuideMessage(): Promise<{
 
 async function handleDotCommand(msg: Message): Promise<void> {
   const raw = msg.content.trim();
-  if (!raw.startsWith('!!')) return;
+  if (!raw.startsWith('!')) return;
 
   const store = loadStore();
-  const parts = raw.slice(2).trim().split(/\s+/);
+  const parts = raw.replace(/^!+/, '').trim().split(/\s+/);
   const cmd = (parts[0] ?? '').toLowerCase();
   const args = parts.slice(1);
   if (!cmd) return;
@@ -690,7 +690,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const kind = (args[0] ?? '').toLowerCase();
     const ch = msg.mentions.channels.first();
     if (!ch) {
-      await msg.reply('Kullanım: `!!kanal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal`');
+      await msg.reply('Kullanım: `!anal-ayarla <slot|livescore|result|pass|logo|komut|slotgiris> #kanal`');
       return;
     }
     if (kind === 'slot') store.channels.slotChannelId = ch.id;
@@ -725,7 +725,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'rol-ayarla') {
     const role = msg.mentions.roles.first();
     if (!role) {
-      await msg.reply('Kullanım: `!!rol-ayarla @ID PASS`');
+      await msg.reply('Kullanım: `!ol-ayarla @ID PASS`');
       return;
     }
     store.channels.idPassRoleId = role.id;
@@ -747,7 +747,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'tikbelirle') {
     const emoji = args[0];
     if (!emoji) {
-      await msg.reply('Kullanım: `!!tikbelirle ✅`');
+      await msg.reply('Kullanım: `!ikbelirle ✅`');
       return;
     }
     store.channels.checkinEmoji = emoji;
@@ -760,7 +760,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'odaşifre' || cmd === 'odasifre') {
     const pass = args.join(' ').trim();
     if (!pass) {
-      await msg.reply('Kullanım: `!!odaşifre SAT123`');
+      await msg.reply('Kullanım: `!daşifre SAT123`');
       return;
     }
     store.room.password = pass;
@@ -775,7 +775,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const roomId = args[1];
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.passChannelId ?? msg.channelId;
     if (!Number.isInteger(matchNum) || matchNum < 1 || matchNum > 20 || !roomId) {
-      await msg.reply('Kullanım: `!!oda <maç_no(1-20)> <oda_id> [#kanal]`');
+      await msg.reply('Kullanım: `!da <maç_no(1-20)> <oda_id> [#kanal]`');
       return;
     }
     const res = await publishRoomToDiscord(matchNum, roomId, targetCh);
@@ -859,7 +859,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
     const ch = msg.mentions.channels.first();
     const role = msg.mentions.roles.first();
     if (!ch || !ch.isTextBased()) {
-      await msg.reply('Kullanım: `!!pass #check-in-kanalı [@rol]`');
+      await msg.reply('Kullanım: `!ass #check-in-kanalı [@rol]`');
       return;
     }
     const msgs = await ch.messages.fetch({ limit: 80 });
@@ -901,7 +901,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
   if (cmd === 'rolal') {
     const role = msg.mentions.roles.first();
     if (!role || !msg.guild) {
-      await msg.reply('Kullanım: `!!rolal @ID PASS`');
+      await msg.reply('Kullanım: `!olal @ID PASS`');
       return;
     }
     await msg.guild.members.fetch().catch(() => undefined);
@@ -992,7 +992,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
       const rawArgId = (args[1] ?? '').replace(/[<@!>]/g, '').trim();
       const targetId = mentionedId || (/^\d{17,21}$/.test(rawArgId) ? rawArgId : '');
       if (!targetId) {
-        await msg.reply('Kullanım: `!!guard ekle @üye` veya `!!guard çıkar @üye`');
+        await msg.reply('Kullanım: `!uard ekle @üye` veya `!uard çıkar @üye`');
         return;
       }
 
@@ -1011,7 +1011,7 @@ async function handleDotCommand(msg: Message): Promise<void> {
       return;
     }
 
-    await msg.reply('Kullanım: `!!guard [durum|aç|kapat|ekle @üye|çıkar @üye]`');
+    await msg.reply('Kullanım: `!uard [durum|aç|kapat|ekle @üye|çıkar @üye]`');
   }
 }
 
@@ -1335,7 +1335,7 @@ export async function startDiscordBot(): Promise<BotStatus> {
           saveStore(store);
           notifyStoreChanged();
           await msg.react('✅').catch(() => undefined);
-          await msg.reply(`✅ **${newSlots.length}** takım slota alındı! Görsel için \`!!slot\` yazabilirsiniz.`);
+          await msg.reply(`✅ **${newSlots.length}** takım slota alındı! Görsel için \`!lot\` yazabilirsiniz.`);
           return;
         }
       }
