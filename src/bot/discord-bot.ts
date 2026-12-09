@@ -807,6 +807,10 @@ async function handleDotCommand(msg: Message): Promise<void> {
   }
 
   if (cmd === 'slot' || cmd === 'slot2' || cmd === 'slotlar') {
+    if (store.sheets.appsScriptUrl || store.sheets.spreadsheetId) {
+      const pulled = await pullFromGoogleSheets().catch(() => null);
+      if (pulled?.ok) notifyStoreChanged();
+    }
     const tpl: SlotTemplateId = cmd === 'slot2' ? 'slot_red_v2' : 'slot_red';
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.slotChannelId ?? msg.channelId;
     const res = await publishSlotToDiscord(tpl, targetCh);
@@ -819,6 +823,10 @@ async function handleDotCommand(msg: Message): Promise<void> {
   }
 
   if (cmd === 'livescore' || cmd === 'livescore2' || cmd === 'live' || cmd === 'live-mavi') {
+    if (store.sheets.appsScriptUrl || store.sheets.spreadsheetId) {
+      const pulled = await pullFromGoogleSheets().catch(() => null);
+      if (pulled?.ok) notifyStoreChanged();
+    }
     const tpl: StandingsTemplateId =
       cmd === 'livescore2' || cmd === 'live-mavi' ? 'livescore_turquoise' : 'livescore_purple';
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.livescoreChannelId ?? msg.channelId;
@@ -832,6 +840,10 @@ async function handleDotCommand(msg: Message): Promise<void> {
   }
 
   if (cmd === 'result' || cmd === 'result2' || cmd === 'sonuçlar' || cmd === 'sonuclar') {
+    if (store.sheets.appsScriptUrl || store.sheets.spreadsheetId) {
+      const pulled = await pullFromGoogleSheets().catch(() => null);
+      if (pulled?.ok) notifyStoreChanged();
+    }
     const tpl: StandingsTemplateId = cmd === 'result2' ? 'result_red_v2' : 'result_red';
     const targetCh = msg.mentions.channels.first()?.id ?? store.channels.resultChannelId ?? msg.channelId;
     const res = await publishStandingsToDiscord(tpl, targetCh);
