@@ -4,6 +4,14 @@ An open-source, self-hosted **Esports Scrim & Tournament Automation Studio** bui
 
 Designed for PUBG Mobile Emulator and competitive gaming communities, SAT Scrim Studio combines a fast Discord scrim bot, a real-time web control panel, automated server-side PNG leaderboard/slot/result rendering, Google Sheets synchronization, and a live 1920×1080 OBS browser overlay—with zero paid SaaS lock-in.
 
+## Sample Outputs
+
+Generated automatically on the server via `@napi-rs/canvas` and posted directly to Discord:
+
+| Slot List | LiveScore Table | Final Result |
+| :---: | :---: | :---: |
+| ![Slot List](docs/screenshots/slot-table.png) | ![LiveScore Table](docs/screenshots/livescore-table.png) | ![Final Result](docs/screenshots/final-result.png) |
+
 ## Key Features
 
 - **Discord Scrim Bot (`!` commands):**
