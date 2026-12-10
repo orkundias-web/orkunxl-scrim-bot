@@ -1,43 +1,56 @@
-# OrkunXL Bot · SAT Hızlı Reji (Exon 2.0)
+# SAT Scrim Studio (`orkunxl-scrim-bot`)
 
-**SAT Organization** için geliştirilen **sıfır maliyetli (API zorunluluğu olmayan)**, herkesin 15 saniyede kullanabileceği PUBG Mobile Emülatör Scrim & Turnuva otomasyonudur.
+An open-source, self-hosted **Esports Scrim & Tournament Automation Studio** built with TypeScript, Discord.js, Express, Socket.IO, and `@napi-rs/canvas`.
 
-## Özellikler
-- **Exon 2.0 Sade Discord Botu (`.` komutları):**
-  - **Komutsuz Logo Yükleme:** `#logo-yükleme` kanalına `TAKIM ADI` + görsel atan takımlar otomatik kaydedilir.
-  - `.yardım` — Butonlu Türkçe yardım menüsü
-  - `.kanal-ayarla <slot|livescore|result|pass|logo> #kanal` & `.rol-ayarla @ID PASS`
-  - `.pass #kanal [@rol]` — Check-in emojisi atan takımları otomatik slota alır ve rol verir
-  - `.slot` / `.slot2` — Kırmızı Slot PNG (`#3–#22` logolu) + tarih/saat/harita + ek slot metinleri + kırmızı çubuk doğrudan `#scrim-slot` kanalına
-  - `.livescore` / `.livescore2` — Mor/Turkuaz LiveScore PNG + `WİN: <TAKIM> @ID PASS` + renkli çubuk doğrudan `#scrim-livescore` kanalına
-  - `.result` / `.result2` — Kırmızı Final Result PNG (logolu) + İlk 3 Takım + kırmızı çubuk doğrudan `#scrim-result` kanalına
-  - `.odaşifre <şifre>` / `.oda <maç_no> <oda_id> [#kanal]` / `.rolal @rol` / `.kilitle` / `.kilitaç`
-- **SAT Hızlı Reji Web Arayüzü (`http://localhost:3000`):**
-  - 4 sade sekme: `Hızlı Maç Girişi`, `Slot & Oda`, `Takımlar & Logolar`, `Bot & Kanal Ayarları`
-  - Klavye-hızlı giriş (`Enter` alt satıra atlar), 1 saniyede metin yapıştır, tek tık PNG indir & Discord'a yayınla
-- **OBS Canlı Yayın Overlay (`http://localhost:3000/overlay.html`):**
-  - WebSocket üzerinden sıfır yenilemeyle `1920×1080` şeffaf Browser Source
+Designed for PUBG Mobile Emulator and competitive gaming communities, SAT Scrim Studio combines a fast Discord scrim bot, a real-time web control panel, automated server-side PNG leaderboard/slot/result rendering, Google Sheets synchronization, and a live 1920×1080 OBS browser overlay—with zero paid SaaS lock-in.
 
-## Lokal Çalıştırma
+## Key Features
+
+- **Discord Scrim Bot (`!` commands):**
+  - **Command-free Logo Uploads:** Teams drop their team name + logo image into the configured `#logo-upload` channel for automatic registration and canvas rendering.
+  - **Automated Slot & Check-in Management:** Assigns slots and roles automatically from check-in reactions (`!pass`, `!slot`, `!slot2`).
+  - **Server-Side PNG Rendering (`@napi-rs/canvas`):** Generates branded high-resolution Slot, LiveScore (purple/turquoise themes with team logos), and Final Result PNG tables and posts them directly to Discord channels (`!livescore`, `!result`).
+  - **Room & Channel Utilities:** Quick room ID/password announcements, role management, and channel lock/unlock commands.
+- **Web Control Panel (`http://localhost:3000`):**
+  - Keyboard-first match entry, instant paste-to-table parsing, one-click PNG export, and direct Discord publishing.
+  - Real-time Google Sheets auto-pull before generating live/result/slot graphics.
+- **Real-Time OBS Broadcast Overlay (`http://localhost:3000/overlay.html`):**
+  - Transparent `1920×1080` Browser Source powered by Socket.IO WebSockets for zero-refresh live tournament broadcasts.
+- **Flexible Deployment:**
+  - Runs locally with `npm run dev`, or 24/7 via Cloudflare Workers (`wrangler.jsonc`) + Oracle Cloud / VPS + Caddy HTTPS.
+
+## Tech Stack
+
+- **Runtime & Language:** Node.js, TypeScript (`tsx`)
+- **Bot & Real-Time:** `discord.js` v14, `express` v5, `socket.io` v4
+- **Graphics & Rendering:** `@napi-rs/canvas`
+- **Validation & AI:** `zod`, `@google/genai`
+- **Edge & Deployment:** Cloudflare Workers (`wrangler`), Caddy HTTPS
+
+## Quick Start
+
 ```bash
+# 1. Clone the repository
+git clone https://github.com/orkundias-web/orkunxl-scrim-bot.git
+cd orkunxl-scrim-bot
+
+# 2. Install dependencies
 npm install
-# .env dosyasına DISCORD_TOKEN yapıştırın (opsiyonel; token olmadan da Reji lokal çalışır)
+
+# 3. Configure environment variables
+cp .env.example .env
+# Add your DISCORD_TOKEN and optional settings in .env
+
+# 4. Run locally
 npm run dev
 ```
 
-## GitHub'a Yükleme (Güvenli)
-`.gitignore` otomatik olarak `.env`, `data/` ve `out/` klasörlerini korur; token ve yerel veriler Git'e gitmez.
-```bash
-git remote add origin https://github.com/<KULLANICI_ADIN>/sat-scrim-studio.git
-git branch -M main
-git push -u origin main
-```
+Open `http://localhost:3000` for the Web Studio and `http://localhost:3000/overlay.html` for the OBS Browser Source.
 
-## Cloudflare ile Yayın & Depolama Rehberi
-1. **Cloudflare Tunnel (En Kolay — Ücretsiz Sabit URL):**
-   - `cloudflared tunnel --url http://localhost:3000` (veya kalıcı domain `reji.satorg.com` için `cloudflared tunnel run`).
-   - Böylece yayıncılar/moderatörler `https://reji.satorg.com` üzerinden Hızlı Reji'ye ve `https://reji.satorg.com/overlay.html` OBS Overlay'ine bağlanabilir.
-2. **Cloudflare R2 (Ücretsiz Logo/PNG Arşivi):**
-   - Takım logoları ve üretilen maç PNG'leri S3 uyumlu R2 bucket'ına yedeklenebilir (10 GB ücretsiz/ay).
-3. **Türkiye Discord Engeli Notu:**
-   - Hızlı Reji paneli ve OBS Overlay Türkiye'de VPN'siz çalışır; Discord Botu'nun 7/24 kesintisiz bağlanması için yurtdışı ucuz bir VPS'te (ör. Hetzner Almanya ~€5–6/ay) aynı Git reposunu `git pull && npm run dev` ile çalıştırmanız önerilir.
+## Contributing
+
+Contributions, bug reports, and feature requests are welcome! Feel free to open an issue or submit a pull request.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
